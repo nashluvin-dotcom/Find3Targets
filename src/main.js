@@ -1884,9 +1884,11 @@ hud.innerHTML=`
   <div id="timer">05:00</div>
   <div id="count">TARGETS: 0 / 3</div>
   <div id="hearts">❤️ ❤️ ❤️</div>
+  <div id="targetHearts">💚 💚 💚</div>
   <div id="clues"></div>
   <div id="targetInstruction">TAP TO SELECT TARGET</div>
   <button id="airportMuteBtn" type="button">🔊 SOUND ON</button>
+  <button id="backToMainMenuBtn" type="button">⬅ BACK TO MAIN MENU</button>
   <button id="shootBtn">SHOOT</button>
   <div id="zoom">
     <span id="zoomInstruction">FINGER TO ZOOM</span>
@@ -1932,12 +1934,43 @@ welcome.innerHTML = `
         <img src="/levels/level3_mall.png" alt="Shopping Mall">
       </button>
       <button class="level-card" id="selectAirportBtn">
-        <img src="/levels/level4_airport.png" alt="CITY AIRPORT"><span>CITY AIRPORT</span>
+        <img src="/levels/level4_airport.png" alt="CITY AIRPORT">
       </button>
     </div>
   </div>
 `;
 document.body.appendChild(welcome);
+
+document.getElementById('backToMainMenuBtn').addEventListener('click', () => {
+  gameStarted = false;
+  gameOver = true;
+  stopAllLevelAmbience();
+
+  if (airportEngineMaster && airportEngineContext) {
+    airportEngineMaster.gain.setTargetAtTime(0, airportEngineContext.currentTime, 0.1);
+  }
+  airportEngineOn = false;
+
+  const gameOverPanel = document.getElementById('gameOverPanel');
+  if (gameOverPanel) gameOverPanel.remove();
+
+  hud.style.display = 'none';
+  document.getElementById('backToMainMenuBtn').style.display = 'none';
+  document.getElementById('airportMuteBtn').style.display = 'none';
+
+  document.body.classList.remove('intro-screen');
+  welcome.classList.add('level-selection-page');
+  welcome.style.display = 'flex';
+  welcome.classList.add('level-selection-page');
+
+  const mainMenu = document.getElementById('mainMenu');
+  const levelPanel = document.getElementById('levelSelectPanel');
+  mainMenu.hidden = true;
+  levelPanel.hidden = false;
+  levelPanel.style.display = 'flex';
+  levelPanel.classList.add('level-select-panel');
+});
+
 document.body.classList.add('intro-screen');
 
 document.getElementById('startGameBtn').addEventListener('click', () => {
@@ -1954,6 +1987,8 @@ function startCityLevel1() {
   completedTargets = 0;
   seconds = 300;
   gameStarted = true;
+  hud.style.display = 'block';
+  document.getElementById('backToMainMenuBtn').style.display = 'block';
 
   const muteButton = document.getElementById('airportMuteBtn');
   if (muteButton) muteButton.style.display = 'block';
@@ -2026,7 +2061,13 @@ function startCityLevel1() {
     const clue = document.createElement('div');
     clue.className = 'target-clue';
     clue.id = `clue-${i}`;
-    clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+    const itemIcons = {
+      bag: '🎒', phone: '📱', bottle: '🧴',
+      briefcase: '💼', umbrella: '☂️', newspaper: '📰',
+      cup: '🥤', basket: '🧺', medicalCase: '🧰',
+      biohazardFolder: '📁', oxygenPack: '🫁'
+    };
+    clue.innerHTML = `<span class="clue-icon">${itemIcons[target.heldItemType] || '🔎'}</span><span class="clue-text">${i + 1}. Find the person holding a ${target.heldItemLabel}</span>`;
     cluesEl.appendChild(clue);
   });
 
@@ -2045,7 +2086,7 @@ function enterSelectedLevel(startLevel) {
   if (gameStarted) return;
   gameStarted = true;
   document.body.classList.remove('intro-screen');
-  welcome.remove();
+  welcome.style.display = 'none';
   startLevel();
 }
 
@@ -2128,7 +2169,13 @@ gameTargets.forEach((target, i) => {
   const clue = document.createElement('div');
   clue.className = 'target-clue';
   clue.id = `clue-${i}`;
-  clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+  const itemIcons = {
+      bag: '🎒', phone: '📱', bottle: '🧴',
+      briefcase: '💼', umbrella: '☂️', newspaper: '📰',
+      cup: '🥤', basket: '🧺', medicalCase: '🧰',
+      biohazardFolder: '📁', oxygenPack: '🫁'
+    };
+    clue.innerHTML = `<span class="clue-icon">${itemIcons[target.heldItemType] || '🔎'}</span><span class="clue-text">${i + 1}. Find the person holding a ${target.heldItemLabel}</span>`;
   cluesEl.appendChild(clue);
 });
 
@@ -2137,6 +2184,9 @@ function updateGameHud() {
     '❤️ '.repeat(heartsLeft).trim() || '💔';
   document.getElementById('count').textContent =
     `TARGETS: ${completedTargets} / 3`;
+  document.getElementById('targetHearts').textContent =
+    '💚 '.repeat(Math.max(0, 3 - completedTargets)) +
+    '🖤 '.repeat(completedTargets);
 }
 
 function finishGame(message) {
@@ -2186,6 +2236,8 @@ function startHospitalLevel2() {
   completedTargets = 0;
   seconds = 300;
   gameStarted = true;
+  hud.style.display = 'block';
+  document.getElementById('backToMainMenuBtn').style.display = 'block';
 
   if (cityEnvironment) cityEnvironment.visible = false;
   oldCity.visible = false;
@@ -2317,7 +2369,13 @@ function startHospitalLevel2() {
     const clue = document.createElement('div');
     clue.className = 'target-clue';
     clue.id = `clue-${i}`;
-    clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+    const itemIcons = {
+      bag: '🎒', phone: '📱', bottle: '🧴',
+      briefcase: '💼', umbrella: '☂️', newspaper: '📰',
+      cup: '🥤', basket: '🧺', medicalCase: '🧰',
+      biohazardFolder: '📁', oxygenPack: '🫁'
+    };
+    clue.innerHTML = `<span class="clue-icon">${itemIcons[target.heldItemType] || '🔎'}</span><span class="clue-text">${i + 1}. Find the person holding a ${target.heldItemLabel}</span>`;
     cluesEl.appendChild(clue);
   });
 
@@ -2350,6 +2408,8 @@ function startMallLevel3() {
   completedTargets = 0;
   seconds = 300;
   gameStarted = true;
+  hud.style.display = 'block';
+  document.getElementById('backToMainMenuBtn').style.display = 'block';
 
   if (cityEnvironment) cityEnvironment.visible = false;
   oldCity.visible = false;
@@ -2502,7 +2562,13 @@ function startMallLevel3() {
     const clue = document.createElement('div');
     clue.className = 'target-clue';
     clue.id = `clue-${i}`;
-    clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+    const itemIcons = {
+      bag: '🎒', phone: '📱', bottle: '🧴',
+      briefcase: '💼', umbrella: '☂️', newspaper: '📰',
+      cup: '🥤', basket: '🧺', medicalCase: '🧰',
+      biohazardFolder: '📁', oxygenPack: '🫁'
+    };
+    clue.innerHTML = `<span class="clue-icon">${itemIcons[target.heldItemType] || '🔎'}</span><span class="clue-text">${i + 1}. Find the person holding a ${target.heldItemLabel}</span>`;
     cluesEl.appendChild(clue);
   });
 
@@ -2534,6 +2600,8 @@ function startAirportLevel4() {
   completedTargets = 0;
   seconds = 300;
   gameStarted = true;
+  hud.style.display = 'block';
+  document.getElementById('backToMainMenuBtn').style.display = 'block';
 
   if (cityEnvironment) cityEnvironment.visible = false;
   oldCity.visible = false;
@@ -2649,7 +2717,13 @@ function startAirportLevel4() {
     const clue = document.createElement('div');
     clue.className = 'target-clue';
     clue.id = `clue-${i}`;
-    clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+    const itemIcons = {
+      bag: '🎒', phone: '📱', bottle: '🧴',
+      briefcase: '💼', umbrella: '☂️', newspaper: '📰',
+      cup: '🥤', basket: '🧺', medicalCase: '🧰',
+      biohazardFolder: '📁', oxygenPack: '🫁'
+    };
+    clue.innerHTML = `<span class="clue-icon">${itemIcons[target.heldItemType] || '🔎'}</span><span class="clue-text">${i + 1}. Find the person holding a ${target.heldItemLabel}</span>`;
     cluesEl.appendChild(clue);
   });
 
@@ -3023,7 +3097,12 @@ function shootLockedTarget() {
     const clueEl = document.getElementById(`clue-${targetIndex}`);
     if (clueEl) {
       clueEl.classList.add('clue-complete');
-      clueEl.textContent += '  ✓';
+      if (!clueEl.querySelector('.clue-check')) {
+        const check = document.createElement('span');
+        check.className = 'clue-check';
+        check.textContent = '✓';
+        clueEl.appendChild(check);
+      }
     }
     updateGameHud();
 
@@ -3641,6 +3720,7 @@ function animate(t){
 let airportAmbienceAudio = null;
 let cityMarketAudio = null;
 let hospitalAmbienceAudio = null;
+let mallAmbienceAudio = null;
 let ambienceEnabled = true;
 
 function getLevelAmbienceAudio(level = currentLevel) {
@@ -3655,18 +3735,27 @@ function getLevelAmbienceAudio(level = currentLevel) {
 
   if (level === 2) {
     if (!hospitalAmbienceAudio) {
-      hospitalAmbienceAudio = new Audio('/audio/market-ambience.mp3');
+      hospitalAmbienceAudio = new Audio('/audio/hospital-ambience.mp3');
       hospitalAmbienceAudio.loop = true;
       hospitalAmbienceAudio.volume = 0.035;
     }
     return hospitalAmbienceAudio;
   }
 
-  if (level === 1 || level === 3) {
+  if (level === 3) {
+    if (!mallAmbienceAudio) {
+      mallAmbienceAudio = new Audio('/audio/mall-ambience.mp3');
+      mallAmbienceAudio.loop = true;
+      mallAmbienceAudio.volume = 0.14;
+    }
+    return mallAmbienceAudio;
+  }
+
+  if (level === 1) {
     if (!cityMarketAudio) {
       cityMarketAudio = new Audio('/audio/market-ambience.mp3');
       cityMarketAudio.loop = true;
-      cityMarketAudio.volume = level === 3 ? 0.14 : 0.18;
+      cityMarketAudio.volume = 0.18;
     }
     return cityMarketAudio;
   }
@@ -3675,7 +3764,7 @@ function getLevelAmbienceAudio(level = currentLevel) {
 }
 
 function stopAllLevelAmbience() {
-  [airportAmbienceAudio, cityMarketAudio, hospitalAmbienceAudio].forEach(audio => {
+  [airportAmbienceAudio, cityMarketAudio, hospitalAmbienceAudio, mallAmbienceAudio].forEach(audio => {
     if (audio) {
       audio.pause();
       audio.currentTime = 0;
