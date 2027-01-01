@@ -1,0 +1,132 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #080b10;
+  font-family: Arial, sans-serif;
+  touch-action: none;
+}
+
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#scope {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scope-ring {
+  width: min(88vw, 88vh);
+  height: min(88vw, 88vh);
+  border: 3px solid rgba(210,220,210,.9);
+  border-radius: 50%;
+  position: relative;
+  box-shadow:
+    0 0 0 100vmax rgba(0,0,0,.94),
+    inset 0 0 25px rgba(0,0,0,.4);
+}
+
+.cross-h, .cross-v {
+  position: absolute;
+  background: rgba(235,40,40,.9);
+}
+
+.cross-h {
+  width: 100%;
+  height: 1px;
+  top: 50%;
+}
+
+.cross-v {
+  height: 100%;
+  width: 1px;
+  left: 50%;
+}
+
+.scope-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1px solid red;
+  border-radius: 50%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+}
+
+#hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 15px;
+  text-align: center;
+  color: white;
+  text-shadow: 0 2px 5px black;
+  pointer-events: none;
+}
+
+#hud h2 {
+  font-size: 21px;
+  letter-spacing: 3px;
+}
+
+#hud p {
+  color: #e5c77b;
+  font-size: 10px;
+  letter-spacing: 2px;
+  margin-top: 5px;
+}
+
+#timer {
+  font-size: 30px;
+  font-weight: bold;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+#count {
+  color: #8effa7;
+  font-size: 14px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+#zoom {
+  position: fixed;
+  right: 18px;
+  bottom: 30px;
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+#zoom button {
+  width: 52px;
+  height: 52px;
+  border: 1px solid #d8c17b;
+  border-radius: 50%;
+  background: rgba(10,15,20,.9);
+  color: white;
+  font-size: 28px;
+}
+
+#zoom button:active {
+  background: #9b7b35;
+}

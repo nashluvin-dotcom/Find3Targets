@@ -1,0 +1,2025 @@
+import * as THREE from 'three';
+import { createHospitalEnvironment } from './hospital.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import './style.css';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x829bad);
+scene.fog = new THREE.Fog(0x829bad, 60, 150);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 250);
+camera.position.set(0, 22, 70);
+camera.lookAt(0, 8, 0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x53616c, 2));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+sun.position.set(-20, 40, 20);
+scene.add(sun);
+
+const oldCity = new THREE.Group();
+oldCity.name = 'Old_City_Backup';
+scene.add(oldCity);
+
+// LEVEL 2: HOSPITAL ENVIRONMENT (hidden until unlocked)
+const hospitalData = createHospitalEnvironment();
+const hospitalGroup = hospitalData.group;
+hospitalGroup.visible = false;
+scene.add(hospitalGroup);
+
+// LEVEL 3: SHOPPING MALL ENVIRONMENT (hidden until preview/unlocked)
+const mallGroup = new THREE.Group();
+mallGroup.name = 'Shopping_Mall_Environment';
+mallGroup.visible = false;
+scene.add(mallGroup);
+
+let mallColliders = [];
+let mallLoaded = false;
+
+const mallLoader = new GLTFLoader();
+mallLoader.load(
+  '/indian_shopping_mall.glb',
+  (gltf) => {
+    const mall = gltf.scene;
+    mall.name = 'Indian_Shopping_Mall';
+
+    mall.traverse(child => {
+      if (!child.isMesh) return;
+
+      child.frustumCulled = true;
+      child.castShadow = false;
+      child.receiveShadow = true;
+
+      const materials = Array.isArray(child.material)
+        ? child.material : [child.material];
+
+      materials.forEach(material => {
+        if (material && material.map) {
+          material.map.anisotropy = 2;
+        }
+      });
+
+      mallColliders.push(child);
+    });
+
+    const box = new THREE.Box3().setFromObject(mall);
+    mall.position.y -= box.min.y;
+    mallGroup.add(mall);
+    mallLoaded = true;
+
+    console.log('Shopping Mall GLB loaded successfully');
+  },
+  undefined,
+  error => console.error('Mall GLB loading failed:', error)
+);
+
+
+
+// LEVEL 4: INTERNATIONAL AIRPORT ENVIRONMENT
+const airportGroup = new THREE.Group();
+airportGroup.name = 'International_Airport_Environment';
+airportGroup.visible = false;
+scene.add(airportGroup);
+
+let airportLoaded = false;
+let airportColliders = [];
+
+const airportLoader = new GLTFLoader();
+airportLoader.load(
+  '/indian_international_airport.glb',
+  (gltf) => {
+    const airport = gltf.scene;
+    airport.name = 'Indian_International_Airport';
+
+    airport.traverse(child => {
+      if (!child.isMesh) return;
+      child.frustumCulled = true;
+      child.castShadow = false;
+      child.receiveShadow = true;
+      airportColliders.push(child);
+    });
+
+    const box = new THREE.Box3().setFromObject(airport);
+    airport.position.y -= box.min.y;
+    airportGroup.add(airport);
+    airportLoaded = true;
+
+    console.log('International Airport GLB loaded successfully');
+  },
+  undefined,
+  error => console.error('Airport GLB loading failed:', error)
+);
+
+
+function mat(color) {
+  return new THREE.MeshStandardMaterial({color, roughness:0.8});
+}
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(160,160),
+  mat(0x53634d)
+);
+ground.rotation.x = -Math.PI/2;
+oldCity.add(ground);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(18,130),
+  mat(0x30343a)
+);
+road.rotation.x = -Math.PI/2;
+road.position.y = 0.03;
+oldCity.add(road);
+
+
+const buildingColors = [
+  0xb69b83,0x8799a8,0xb5a28e,0x8b9990,0xaaa0a0,
+  0x818b9d,0xb18d78,0x879c9b,0xa69a80,0x85838b
+];
+
+const people = [];
+const npcMixers = [];
+
+const skinColors = [0xd5a27d,0xb97850,0xe0b18b,0x996344,0xc88e68];
+const hairColors = [0x171311,0x29201b,0x38271e,0x171923];
+const shoeColors = [0x171717,0x292929,0x49352b,0x343d50];
+const shoeGeo = new THREE.SphereGeometry(.13,8,6);
+const shoeSoleGeo = new THREE.BoxGeometry(.22,.045,.34);
+const shoeSoleMat = mat(0x111111);
+const shoeLaceGeo = new THREE.BoxGeometry(.12,.012,.018);
+const shoeLaceMat = mat(0xe8e8e8);
+const pantsColors = [0x343d50,0x20232b,0x55545a,0x514033,0x263b50];
+const jacketColors = [0x263b50,0x303030,0x654333,0x394c3d];
+const zipperMat = mat(0xd5c49a);
+const zipperGeo = new THREE.BoxGeometry(.018,.58,.012);
+const shirtColors = [
+  0xc94b48,0x3978b8,0xd9ad48,
+  0x439a70,0x8655a5,0xe2ddd0
+];
+
+// SHARED LOW-POLY FACE DETAILS
+const hairMat = mat(0x171311);
+const eyeWhiteMat = mat(0xf5eee5);
+const pupilMat = mat(0x171313);
+const browMat = mat(0x30221d);
+
+const hairGeo = new THREE.SphereGeometry(.24,10,7);
+hairGeo.scale(1,.52,1);
+const eyeGeo = new THREE.SphereGeometry(.035,8,6);
+const pupilGeo = new THREE.SphereGeometry(.018,7,5);
+const browGeo = new THREE.SphereGeometry(.045,.018,.025,8,6);
+const noseGeo = new THREE.SphereGeometry(.035,7,5);
+const earGeo = new THREE.SphereGeometry(.055,7,5);
+
+
+// 3D HAND-HELD ITEMS
+const itemColors = {
+  Red: 0xd52b32, Blue: 0x2468d8, Yellow: 0xe6bd25,
+  Green: 0x279653, Black: 0x242424, Brown: 0x79502e
+};
+
+function giveHeldItem(person, type, color) {
+  if (person.heldItemGroup) {
+    person.heldItemGroup.parent.remove(person.heldItemGroup);
+  }
+
+  const item = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({
+    color: itemColors[color], roughness: 0.65
+  });
+  const dark = new THREE.MeshStandardMaterial({color: 0x222222});
+  const white = new THREE.MeshStandardMaterial({color: 0xf1f1f1});
+
+  function part(geometry, mat, x=0, y=0, z=0) {
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.position.set(x,y,z);
+    item.add(mesh);
+    return mesh;
+  }
+
+  if (type === 'bag') {
+    part(new THREE.BoxGeometry(.27,.22,.12), material, 0,0,0);
+    const handle = part(new THREE.TorusGeometry(.075,.014,6,14), dark, 0,.13,0);
+    handle.scale.set(1,.85,1);
+  } else if (type === 'phone') {
+    part(new THREE.BoxGeometry(.12,.23,.025), dark);
+    part(new THREE.BoxGeometry(.095,.18,.008), material,0,0,.017);
+    part(new THREE.BoxGeometry(.035,.008,.009),white,0,-.09,.023);
+  } else if (type === 'bottle') {
+    part(new THREE.CylinderGeometry(.045,.055,.25,10),material);
+    part(new THREE.CylinderGeometry(.025,.025,.045,8),dark,0,.145,0);
+  } else if (type === 'briefcase') {
+    part(new THREE.BoxGeometry(.29,.20,.10),material);
+    part(new THREE.BoxGeometry(.10,.035,.025),dark,0,.12,0);
+  } else if (type === 'umbrella') {
+    part(new THREE.CylinderGeometry(.012,.012,.38,7),dark);
+    part(new THREE.ConeGeometry(.17,.13,10),material,0,.23,0);
+    part(new THREE.TorusGeometry(.025,.012,5,8),dark,0,-.20,0);
+  } else if (type === 'newspaper') {
+    part(new THREE.BoxGeometry(.22,.28,.025),white);
+    part(new THREE.BoxGeometry(.16,.018,.008),dark,0,.07,.018);
+    part(new THREE.BoxGeometry(.14,.012,.008),dark,0,.025,.018);
+    part(new THREE.BoxGeometry(.15,.012,.008),dark,0,-.02,.018);
+  } else if (type === 'cup') {
+    part(new THREE.CylinderGeometry(.065,.05,.15,10),material);
+    part(new THREE.TorusGeometry(.04,.012,6,12),white,.075,0,0);
+  } else if (type === 'medicalCase') {
+    part(new THREE.BoxGeometry(.30,.23,.14), material);
+    part(new THREE.BoxGeometry(.11,.035,.025), dark, 0,.135,0);
+    part(new THREE.BoxGeometry(.045,.13,.012), white, 0,0,.078);
+    part(new THREE.BoxGeometry(.12,.045,.012), white, 0,0,.078);
+  } else if (type === 'biohazardFolder') {
+    part(new THREE.BoxGeometry(.25,.31,.035), material);
+    part(new THREE.BoxGeometry(.19,.018,.012), dark, 0,.105,.025);
+    part(new THREE.BoxGeometry(.15,.018,.012), dark, 0,.065,.025);
+    part(new THREE.BoxGeometry(.12,.018,.012), dark, 0,.025,.025);
+    part(new THREE.CircleGeometry(.055,12), dark, 0,-.075,.026);
+  } else if (type === 'oxygenPack') {
+    part(new THREE.CylinderGeometry(.075,.075,.29,12), material);
+    part(new THREE.CylinderGeometry(.035,.035,.055,8), dark, 0,.17,0);
+    part(new THREE.BoxGeometry(.09,.055,.045), white, 0,.205,0);
+    part(new THREE.BoxGeometry(.055,.035,.012), dark, 0,-.02,.076);
+  } else {
+    part(new THREE.BoxGeometry(.23,.19,.12),material);
+    part(new THREE.TorusGeometry(.07,.012,6,12),dark,0,.12,0);
+  }
+
+  item.position.set(0,-.49,.12);
+  const handIndex = Math.floor(Math.random() * person.forearms.length);
+  item.rotation.z = handIndex === 0 ? -.20 : .20;
+  person.forearms[handIndex].add(item);
+
+  person.heldItemGroup = item;
+  person.heldItemType = type;
+  person.heldItemColor = color;
+  person.heldItemKey = type + ':' + color;
+  const specialLabels = {
+    medicalCase: 'Medical Case',
+    biohazardFolder: 'Biohazard Folder',
+    oxygenPack: 'Oxygen Pack'
+  };
+  person.heldItemLabel = specialLabels[type]
+    ? color + ' ' + specialLabels[type]
+    : color + ' ' + type;
+}
+
+function makePerson(index, x, y, z) {
+  const group = new THREE.Group();
+  const shirt = mat(shirtColors[index % shirtColors.length]);
+  const skin = mat(skinColors[index % skinColors.length]);
+  const pants = mat(pantsColors[index % pantsColors.length]);
+  const clothingStyle = index % 3;
+
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(.28,.34,.85,10), shirt
+  );
+  body.position.y = .98;
+  group.add(body);
+
+  // JACKET STYLE: outer layer and front zipper
+  if (clothingStyle === 2) {
+    const jacket = new THREE.Mesh(
+      new THREE.CylinderGeometry(.295,.355,.87,10),
+      mat(jacketColors[index % jacketColors.length])
+    );
+    jacket.position.y = .98;
+    group.add(jacket);
+
+    const zipper = new THREE.Mesh(zipperGeo, zipperMat);
+    zipper.position.set(0,.98,.354);
+    group.add(zipper);
+  }
+
+  // FORMAL SHIRT: small front buttons
+  if (clothingStyle === 1) {
+    for (let b=0; b<3; b++) {
+      const button = new THREE.Mesh(
+        new THREE.SphereGeometry(.018,6,5),
+        zipperMat
+      );
+      button.position.set(0,1.17-b*.17,.337);
+      group.add(button);
+    }
+  }
+
+  const headPivot = new THREE.Group();
+  headPivot.position.y = 1.58;
+
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(.24,12,10), skin
+  );
+  headPivot.add(head);
+
+  const personHairMat = mat(hairColors[index % hairColors.length]);
+  const hair = new THREE.Mesh(hairGeo, personHairMat);
+  const hairStyle = index % 3;
+  hair.scale.set(
+    hairStyle === 1 ? 1.08 : 1,
+    hairStyle === 2 ? .78 : 1,
+    hairStyle === 1 ? 1.08 : 1
+  );
+  hair.position.y += hairStyle === 2 ? -.025 : 0;
+  hair.position.set(0,.15,-.025);
+  headPivot.add(hair);
+
+  const panicEyes = [];
+  const panicBrows = [];
+
+  for (const side of [-1,1]) {
+    const eye = new THREE.Mesh(eyeGeo, eyeWhiteMat);
+    panicEyes.push(eye);
+    eye.position.set(side*.085,.035,.205);
+    headPivot.add(eye);
+
+    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+    pupil.position.set(side*.085,.035,.235);
+    headPivot.add(pupil);
+
+    const brow = new THREE.Mesh(browGeo, browMat);
+    brow.position.set(side*.085,.095,.205);
+    panicBrows.push(brow);
+    headPivot.add(brow);
+
+    const ear = new THREE.Mesh(earGeo, skin);
+    ear.position.set(side*.235,0,0);
+    headPivot.add(ear);
+  }
+
+  const nose = new THREE.Mesh(noseGeo, skin);
+  nose.position.set(0,-.035,.235);
+  nose.scale.set(.7,1,1);
+  headPivot.add(nose);
+
+  // THREE FACIAL EXPRESSIONS
+  const expression = index % 3;
+  const mouthMat = mat(0x542d27);
+
+  const mouthPoints = expression === 0
+    ? [[-.055,-.105],[0,-.135],[.055,-.105]]
+    : expression === 1
+      ? [[-.05,-.115],[0,-.115],[.05,-.115]]
+      : [[-.055,-.135],[0,-.105],[.055,-.135]];
+
+  mouthPoints.forEach(([mx,my]) => {
+    const point = new THREE.Mesh(
+      new THREE.SphereGeometry(.014,6,5),
+      mouthMat
+    );
+    point.position.set(mx,my,.222);
+    point.scale.set(1,.75,.55);
+    headPivot.add(point);
+  });
+
+  const panicMouth = new THREE.Mesh(
+    new THREE.SphereGeometry(.045, 8, 8),
+    mouthMat
+  );
+  panicMouth.position.set(0, -.115, .225);
+  panicMouth.scale.set(.8, 1.2, .35);
+  panicMouth.visible = false;
+  headPivot.add(panicMouth);
+
+  headPivot.userData.panicEyes = panicEyes;
+  headPivot.userData.panicBrows = panicBrows;
+  headPivot.userData.panicMouth = panicMouth;
+
+  group.add(headPivot);
+
+  const arms = [];
+  const forearms = [];
+
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * .36, 1.28, 0);
+
+    const upperArm = new THREE.Mesh(
+      new THREE.CylinderGeometry(.09,.10,.38,8), shirt
+    );
+    upperArm.position.y = -.18;
+    pivot.add(upperArm);
+
+    const elbow = new THREE.Group();
+    elbow.position.y = -.36;
+
+    const forearm = new THREE.Mesh(
+      new THREE.CylinderGeometry(.075,.085,.32,8), skin
+    );
+    forearm.position.y = -.15;
+    elbow.add(forearm);
+
+    const hand = new THREE.Mesh(
+      new THREE.SphereGeometry(.085,8,6), skin
+    );
+    hand.position.y = -.33;
+    elbow.add(hand);
+
+    // FOUR FINGERS
+    for (let finger = 0; finger < 4; finger++) {
+      const fingerMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(.012,.015,.105,5),
+        skin
+      );
+      fingerMesh.position.set(
+        (finger - 1.5) * .035,
+        -.405,
+        .025
+      );
+      fingerMesh.rotation.z = (finger - 1.5) * -.10;
+      elbow.add(fingerMesh);
+    }
+
+    // THUMB
+    const thumb = new THREE.Mesh(
+      new THREE.CylinderGeometry(.014,.018,.075,5),
+      skin
+    );
+    thumb.position.set(side * .085,-.345,.025);
+    thumb.rotation.z = side * -.65;
+    elbow.add(thumb);
+
+    pivot.add(elbow);
+    group.add(pivot);
+    arms.push(pivot);
+    forearms.push(elbow);
+  }
+
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * .14, .66, 0);
+
+    // UPPER LEG
+    const upperLeg = new THREE.Mesh(
+      new THREE.CylinderGeometry(.105,.11,.34,8), pants
+    );
+    upperLeg.position.y = -.17;
+    pivot.add(upperLeg);
+
+    // KNEE JOINT
+    const knee = new THREE.Group();
+    knee.position.y = -.34;
+    const kneeJoint = new THREE.Mesh(
+      new THREE.SphereGeometry(.085,8,6), pants
+    );
+    knee.add(kneeJoint);
+
+    // LOWER LEG
+    const lowerLeg = new THREE.Mesh(
+      new THREE.CylinderGeometry(.075,.09,.32,8), pants
+    );
+    lowerLeg.position.y = -.16;
+    knee.add(lowerLeg);
+
+    // ANKLE SOCKS
+    const sockColors = [0xf2f2f2,0x777777,0x252525,0xd8d8d8];
+    const sockMat = mat(sockColors[index % sockColors.length]);
+    const sock = new THREE.Mesh(
+      new THREE.CylinderGeometry(.078,.078,.13,8), sockMat
+    );
+    sock.position.set(0,-.285,.015);
+    knee.add(sock);
+
+    // SNEAKER
+    const foot = new THREE.Group();
+    foot.position.y = 0;
+
+    const shoeMat = mat(shoeColors[index % shoeColors.length]);
+    const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+    shoe.scale.set(.9,.45,1.35);
+    shoe.position.set(0,-.30,.07);
+    foot.add(shoe);
+
+    const sole = new THREE.Mesh(shoeSoleGeo, shoeSoleMat);
+    sole.position.set(0,-.355,.07);
+    foot.add(sole);
+
+    for (let lace = 0; lace < 3; lace++) {
+      const laceMesh = new THREE.Mesh(shoeLaceGeo, shoeLaceMat);
+      laceMesh.position.set(0,-.245,.025 + lace * .055);
+      foot.add(laceMesh);
+    }
+
+    knee.add(foot);
+    pivot.add(knee);
+    pivot.userData.knee = knee;
+    pivot.userData.foot = foot;
+
+    group.add(pivot);
+    legs.push(pivot);
+  }
+
+  // NATURAL BODY PROPORTION VARIATIONS
+  const heightVariants = [0.88,0.95,1.0,1.06,1.12];
+  const widthVariants = [0.88,0.95,1.0,1.08,1.16];
+  const heightScale = heightVariants[index % heightVariants.length];
+  const widthScale = widthVariants[(index * 3) % widthVariants.length];
+  group.scale.set(widthScale,heightScale,widthScale);
+
+  group.position.set(x,y,z);
+  group.traverse(obj => {
+    if (obj.isMesh) obj.userData.targetGroup = group;
+  });
+  scene.add(group);
+
+  people.push({
+    group, body, headPivot, phase: Math.random()*6.28, baseY: y,
+    legs, arms, forearms,
+    walking: y === 0,
+    startX: x, startZ: z,
+    direction: Math.random() < .5 ? -1 : 1,
+    distance: 0,
+    limit: 5 + Math.random()*5,
+    speed: .006 + Math.random()*.004,
+    shirtColorIndex: index % shirtColors.length,
+    clothingStyle: index % 3
+  });
+}
+let personIndex = 0;
+
+for (let i=0; i<10; i++) {
+  const side = i%2===0 ? -1 : 1;
+  const row = Math.floor(i/2);
+  const x = side*(15 + (i%3)*1.2);
+  const z = -32 + row*16;
+  const h = 15 + (i%3)*1.5;
+  const w = 9;
+  const depth = 9;
+
+  const building = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,depth),
+    mat(buildingColors[i])
+  );
+  building.position.set(x,h/2,z);
+  building.castShadow = true;
+  building.receiveShadow = true;
+  oldCity.add(building);
+
+  // Roof
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(w+.5,.35,depth+.5),
+    mat(0x454c57)
+  );
+  roof.position.set(x,h+.17,z);
+  oldCity.add(roof);
+
+
+  // Side windows
+  for (let floor=0; floor<4; floor++) {
+    for (let col=0; col<2; col++) {
+      const win = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1,1.4),
+        mat(0x75a9bf)
+      );
+      win.position.set(
+        x+w/2+.015,
+        2.5+floor*3.1,
+        z+(col-.5)*3
+      );
+      win.rotation.y = Math.PI/2;
+      oldCity.add(win);
+    }
+  }
+}
+
+
+// 90 ROAD PEDESTRIANS
+for (let i = 0; i < 90; i++) {
+  const side = i % 2 === 0 ? -1 : 1;
+  const lane = 2.2 + (Math.floor(i / 2) % 3) * 1.7;
+  const row = Math.floor(i / 6);
+  const x = side * lane;
+  const z = -42 + row * 5.5 + (Math.random() - 0.5) * 2;
+
+  makePerson(personIndex++, x, 0, z);
+}
+
+
+// GIVE EVERY CHARACTER A RANDOM HAND ITEM
+const availableItems = ['bag','phone','bottle','briefcase','umbrella','newspaper','cup','basket'];
+const availableColors = Object.keys(itemColors);
+
+people.forEach(person => {
+  giveHeldItem(
+    person,
+    availableItems[Math.floor(Math.random()*availableItems.length)],
+    availableColors[Math.floor(Math.random()*availableColors.length)]
+  );
+});
+
+// SAVE ORIGINAL LEVEL 1 NPC STATES
+const level1PeopleState = people.map(p => ({
+  x: p.group.position.x,
+  y: p.group.position.y,
+  z: p.group.position.z,
+  baseY: p.baseY,
+  walking: p.walking,
+  visible: p.group.visible,
+  direction: p.direction,
+  speed: p.speed
+}));
+
+let currentLevel = 1;
+
+const hud=document.createElement('div');
+hud.id='hud';
+hud.innerHTML=`
+  <h2>FIND 3 TARGETS</h2>
+  <p>OBSERVATION MISSION</p>
+  <div id="timer">05:00</div>
+  <div id="count">TARGETS: 0 / 3</div>
+  <div id="hearts">❤️ ❤️ ❤️</div>
+  <div id="clues"></div>
+  <button id="shootBtn">SHOOT</button>
+  <div id="zoom">
+    <button id="minus">−</button>
+    <button id="plus">+</button>
+  </div>
+  <div id="verticalMove">
+    <button id="upMove">▲</button>
+    <button id="downMove">▼</button>
+  </div>
+`;
+document.body.appendChild(hud);
+
+// MAIN WELCOME SCREEN + LEVEL SELECTION
+const welcome = document.createElement('div');
+welcome.id = 'welcomeScreen';
+welcome.innerHTML = `
+  <img src="/find3targets-banner.png" alt="Find 3 Targets">
+  <div id="mainMenu" class="main-menu">
+    <button id="startGameBtn">PLAY GAME</button>
+  </div>
+  <div id="levelSelectPanel" class="level-select-panel" hidden>
+    <div class="level-select-title">SELECT YOUR LEVEL</div>
+    <div class="level-actions">
+      <button class="level-card" id="selectCityBtn">
+        <img src="/levels/level1_city.png" alt="City">
+      </button>
+      <button class="level-card" id="selectHospitalBtn">
+        <img src="/levels/level2_hospital.png" alt="Hospital">
+      </button>
+      <button class="level-card" id="selectMallBtn">
+        <img src="/levels/level3_mall.png" alt="Shopping Mall">
+      </button>
+      <button class="level-card" id="selectAirportBtn">
+        <img src="/levels/level4_airport.png" alt="Airport">
+      </button>
+    </div>
+  </div>
+`;
+document.body.appendChild(welcome);
+document.body.classList.add('intro-screen');
+
+document.getElementById('startGameBtn').addEventListener('click', () => {
+  document.getElementById('mainMenu').hidden = true;
+  document.getElementById('levelSelectPanel').hidden = false;
+  welcome.classList.add('level-selection-page');
+});
+
+function enterSelectedLevel(startLevel) {
+  if (gameStarted) return;
+  gameStarted = true;
+  document.body.classList.remove('intro-screen');
+  welcome.remove();
+  startLevel();
+}
+
+document.getElementById('selectCityBtn').addEventListener('click', () => {
+  enterSelectedLevel(() => {});
+});
+
+document.getElementById('selectHospitalBtn').addEventListener('click', () => {
+  enterSelectedLevel(startHospitalLevel2);
+});
+
+document.getElementById('selectAirportBtn').addEventListener('click', () => {
+  const btn = document.getElementById('selectAirportBtn');
+  if (!airportLoaded) {
+    btn.textContent = 'LOADING AIRPORT...';
+    btn.disabled = true;
+    const waitForAirport = setInterval(() => {
+      if (airportLoaded) {
+        clearInterval(waitForAirport);
+        enterSelectedLevel(startAirportLevel4);
+      }
+    }, 250);
+    return;
+  }
+  enterSelectedLevel(startAirportLevel4);
+});
+
+document.getElementById('selectMallBtn').addEventListener('click', () => {
+  const btn = document.getElementById('selectMallBtn');
+  if (!mallLoaded) {
+    btn.textContent = 'LOADING MALL...';
+    btn.disabled = true;
+    const waitForMall = setInterval(() => {
+      if (mallLoaded) {
+        clearInterval(waitForMall);
+        enterSelectedLevel(startMallLevel3);
+      }
+    }, 250);
+    return;
+  }
+  enterSelectedLevel(startMallLevel3);
+});
+
+
+// THREE RANDOM TARGETS + CLUE HUD
+let targetSpecs = [
+  {type:'bag', color:'Red'},
+  {type:'phone', color:'Blue'},
+  {type:'bottle', color:'Yellow'}
+];
+
+let gameTargets = people.filter(p => p.walking)
+  .sort(() => Math.random() - 0.5).slice(0, 3);
+
+gameTargets.forEach((target, i) => {
+  giveHeldItem(target, targetSpecs[i].type, targetSpecs[i].color);
+});
+
+const reservedItemKeys = new Set(targetSpecs.map(x => x.type + ':' + x.color));
+people.forEach(person => {
+  if (gameTargets.includes(person)) return;
+  let attempts = 0;
+  while (reservedItemKeys.has(person.heldItemKey) && attempts < 30) {
+    giveHeldItem(
+      person,
+      availableItems[Math.floor(Math.random()*availableItems.length)],
+      availableColors[Math.floor(Math.random()*availableColors.length)]
+    );
+    attempts++;
+  }
+});
+let heartsLeft = 3;
+let completedTargets = 0;
+let gameOver = false;
+let seconds = 300;
+let gameStarted = false;
+
+const cluesEl = document.getElementById('clues');
+gameTargets.forEach((target, i) => {
+  const clue = document.createElement('div');
+  clue.className = 'target-clue';
+  clue.id = `clue-${i}`;
+  clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+  cluesEl.appendChild(clue);
+});
+
+function updateGameHud() {
+  document.getElementById('hearts').textContent =
+    '❤️ '.repeat(heartsLeft).trim() || '💔';
+  document.getElementById('count').textContent =
+    `TARGETS: ${completedTargets} / 3`;
+}
+
+function finishGame(message) {
+  if (gameOver) return;
+  gameOver = true;
+
+  const level1Won = currentLevel === 1 && message === 'MISSION COMPLETE!';
+  const level2Won = currentLevel === 2 && message === 'MISSION COMPLETE!';
+  const heading = level2Won ? 'HOSPITAL ESCAPE COMPLETE!' : message;
+
+  const panel = document.createElement('div');
+  panel.id = 'gameOverPanel';
+
+  panel.innerHTML = `
+    <div class="game-over-card">
+      <h2>${level1Won ? 'LEVEL 1 COMPLETE!' : heading}</h2>
+      <p>TARGETS: ${completedTargets} / 3</p>
+      <button id="${level1Won ? 'unlockHospital' : 'restartGame'}">
+        ${level1Won ? 'HOSPITAL ESCAPE' : 'RESTART'}
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(panel);
+
+  if (level1Won) {
+    document.getElementById('unlockHospital').addEventListener(
+      'click', startHospitalLevel2
+    );
+  } else {
+    document.getElementById('restartGame').addEventListener(
+      'click', () => location.reload()
+    );
+  }
+}
+
+// LEVEL 2: REUSE EXISTING NPCs INSIDE THE HOSPITAL
+function startHospitalLevel2() {
+  currentLevel = 2;
+  gameOver = false;
+  heartsLeft = 3;
+  completedTargets = 0;
+  seconds = 300;
+  gameStarted = true;
+
+  if (cityEnvironment) cityEnvironment.visible = false;
+  oldCity.visible = false;
+  hospitalGroup.visible = true;
+
+  lockedTarget = null;
+  targetMarker.visible = false;
+
+  const oldPanel = document.getElementById('gameOverPanel');
+  if (oldPanel) oldPanel.remove();
+
+  const floorSlots = [
+    ...[-10,-6,-2,2,6,10].flatMap(x => [-6,6].map(z => ({x,z,floor:0}))),
+    ...[-10,-6,-2,2,6].flatMap(x => [-6,5].map(z => ({x,z,floor:1}))),
+    ...[-10,-6,-2,2,6].flatMap(x => [-6,5].map(z => ({x,z,floor:2}))),
+    ...[-9,-3,3,9].flatMap(x => [-6,6].map(z => ({x,z,floor:3})))
+  ];
+
+  const hospitalPeople = [...people]
+    .sort(() => Math.random() - 0.5).slice(0, 40);
+
+  people.forEach(p => {
+    p.group.visible = false;
+    p.walking = false;
+    p.falling = false;
+    p.gameCompleted = false;
+    delete p.panicSpeed;
+    delete p.panicX;
+    delete p.panicZ;
+    delete p.panicType;
+    delete p.panicStartAt;
+    delete p.panicTurned;
+    p.group.rotation.z = 0;
+  });
+
+  hospitalPeople.forEach((p, i) => {
+    const slot = floorSlots[i];
+    const floorY = slot.floor * 4.2 + 0.18;
+
+    p.group.visible = true;
+    p.group.position.set(
+      slot.x + (Math.random() - 0.5) * 0.7,
+      floorY,
+      slot.z + (Math.random() - 0.5) * 0.7
+    );
+
+    p.baseY = floorY;
+    p.walking = true;
+    p.hospitalFloor = slot.floor;
+    p.startX = p.group.position.x;
+    p.startZ = p.group.position.z;
+    p.direction = Math.random() < 0.5 ? -1 : 1;
+    p.distance = 0;
+    p.speed = 0.006 + Math.random() * 0.004;
+    p.group.rotation.y = p.direction > 0 ? 0 : Math.PI;
+
+    giveHeldItem(
+      p,
+      availableItems[Math.floor(Math.random() * availableItems.length)],
+      availableColors[Math.floor(Math.random() * availableColors.length)]
+    );
+  });
+
+  targetSpecs = [
+    {type:'medicalCase', color:'Red'},
+    {type:'biohazardFolder', color:'Yellow'},
+    {type:'oxygenPack', color:'Blue'}
+  ];
+
+  gameTargets = [...hospitalPeople]
+    .sort(() => Math.random() - 0.5).slice(0, 3);
+
+  gameTargets.forEach((target, i) => {
+    giveHeldItem(target, targetSpecs[i].type, targetSpecs[i].color);
+  });
+
+  const reserved = new Set(targetSpecs.map(x => x.type + ':' + x.color));
+
+  hospitalPeople.forEach(person => {
+    if (gameTargets.includes(person)) return;
+    let attempts = 0;
+
+    while (reserved.has(person.heldItemKey) && attempts < 40) {
+      giveHeldItem(
+        person,
+        availableItems[Math.floor(Math.random() * availableItems.length)],
+        availableColors[Math.floor(Math.random() * availableColors.length)]
+      );
+      attempts++;
+    }
+  });
+
+  cluesEl.innerHTML = '';
+
+  gameTargets.forEach((target, i) => {
+    const clue = document.createElement('div');
+    clue.className = 'target-clue';
+    clue.id = `clue-${i}`;
+    clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+    cluesEl.appendChild(clue);
+  });
+
+  document.getElementById('timer').textContent = '05:00';
+  updateGameHud();
+
+  camera.position.set(23, 20, 31);
+  controls.target.set(0, 6.5, 0);
+  controls.update();
+}
+
+
+
+// LEVEL 3: REUSE EXISTING NPCs INSIDE THE SHOPPING MALL
+function startMallLevel3() {
+  if (!mallLoaded) {
+    console.warn('Shopping Mall is still loading. Please try again shortly.');
+    return;
+  }
+
+  currentLevel = 3;
+  gameOver = false;
+  heartsLeft = 3;
+  completedTargets = 0;
+  seconds = 300;
+  gameStarted = true;
+
+  if (cityEnvironment) cityEnvironment.visible = false;
+  oldCity.visible = false;
+  hospitalGroup.visible = false;
+  mallGroup.visible = true;
+
+  lockedTarget = null;
+  targetMarker.visible = false;
+
+  const oldPanel = document.getElementById('gameOverPanel');
+  if (oldPanel) oldPanel.remove();
+
+  const floorSlots = [];
+  for (let floor = 0; floor < 3; floor++) {
+    const safeSlots = [];
+
+    // North and south perimeter corridors
+    for (const z of [-27, 27]) {
+      for (const x of [-24, -12, 0, 12, 24]) {
+        safeSlots.push({ x, z, floor });
+      }
+    }
+
+    // East and west perimeter corridors
+    for (const x of [-36, 36]) {
+      for (const z of [-12, 0, 12]) {
+        safeSlots.push({ x, z, floor });
+      }
+    }
+
+    floorSlots.push(...safeSlots.slice(0, 15));
+  }
+
+  const mallPeople = [...people]
+    .sort(() => Math.random() - 0.5).slice(0, 45);
+
+  people.forEach(p => {
+    p.group.visible = false;
+    p.walking = false;
+    p.falling = false;
+    p.gameCompleted = false;
+    delete p.panicSpeed;
+    delete p.panicX;
+    delete p.panicZ;
+    delete p.panicType;
+    delete p.panicStartAt;
+    delete p.panicTurned;
+    p.group.rotation.z = 0;
+  });
+
+  mallPeople.forEach((p, i) => {
+    const slot = floorSlots[i];
+    const floorHeights = [0.66, 7.46, 13.66];
+    const floorY = floorHeights[slot.floor];
+
+    p.group.visible = true;
+    p.group.position.set(
+      slot.x + (Math.random() - 0.5) * 2,
+      floorY,
+      slot.z + (Math.random() - 0.5) * 2
+    );
+
+    p.baseY = floorY;
+    p.walking = true;
+    p.mallFloor = slot.floor;
+    p.mallZone = Math.abs(slot.z) > 20
+      ? { minX: -29, maxX: 29, minZ: slot.z < 0 ? -30 : 23, maxZ: slot.z < 0 ? -23 : 30 }
+      : { minX: slot.x < 0 ? -40 : 32, maxX: slot.x < 0 ? -32 : 40, minZ: -18, maxZ: 18 };
+    p.startX = p.group.position.x;
+    p.startZ = p.group.position.z;
+    p.direction = Math.random() < 0.5 ? -1 : 1;
+    p.distance = 0;
+    p.speed = 0.006 + Math.random() * 0.004;
+    p.group.rotation.y = p.direction > 0 ? 0 : Math.PI;
+
+    giveHeldItem(
+      p,
+      availableItems[Math.floor(Math.random() * availableItems.length)],
+      availableColors[Math.floor(Math.random() * availableColors.length)]
+    );
+  });
+
+  targetSpecs = [
+    {type:'bag', color:'Red'},
+    {type:'phone', color:'Blue'},
+    {type:'briefcase', color:'Yellow'}
+  ];
+
+  gameTargets = [...mallPeople]
+    .sort(() => Math.random() - 0.5).slice(0, 3);
+
+  gameTargets.forEach((target, i) => {
+    giveHeldItem(target, targetSpecs[i].type, targetSpecs[i].color);
+  });
+
+  const reserved = new Set(targetSpecs.map(x => x.type + ':' + x.color));
+
+  mallPeople.forEach(person => {
+    if (gameTargets.includes(person)) return;
+    let attempts = 0;
+
+    while (reserved.has(person.heldItemKey) && attempts < 40) {
+      giveHeldItem(
+        person,
+        availableItems[Math.floor(Math.random() * availableItems.length)],
+        availableColors[Math.floor(Math.random() * availableColors.length)]
+      );
+      attempts++;
+    }
+  });
+
+  cluesEl.innerHTML = '';
+
+  gameTargets.forEach((target, i) => {
+    const clue = document.createElement('div');
+    clue.className = 'target-clue';
+    clue.id = `clue-${i}`;
+    clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+    cluesEl.appendChild(clue);
+  });
+
+  document.getElementById('timer').textContent = '05:00';
+  updateGameHud();
+
+  camera.position.set(42, 24, 48);
+  controls.target.set(0, 7, 0);
+  controls.update();
+}
+
+
+
+// LEVEL 4: INTERNATIONAL AIRPORT
+function startAirportLevel4() {
+  if (!airportLoaded) {
+    console.warn('Airport is still loading. Please try again.');
+    return;
+  }
+
+  currentLevel = 4;
+  gameOver = false;
+  heartsLeft = 3;
+  completedTargets = 0;
+  seconds = 300;
+  gameStarted = true;
+
+  if (cityEnvironment) cityEnvironment.visible = false;
+  oldCity.visible = false;
+  hospitalGroup.visible = false;
+  mallGroup.visible = false;
+  airportGroup.visible = true;
+
+  lockedTarget = null;
+  targetMarker.visible = false;
+
+  const oldPanel = document.getElementById('gameOverPanel');
+  if (oldPanel) oldPanel.remove();
+
+  const lanes = [-28, -21, -14, -7, 0];
+  const airportSlots = [];
+
+  lanes.forEach(z => {
+    for (let i = 0; i < 9; i++) {
+      airportSlots.push({
+        x: -32 + i * 8,
+        z,
+        minX: -34,
+        maxX: 34,
+        minZ: z - 2,
+        maxZ: z + 2
+      });
+    }
+  });
+
+  const airportPeople = [...people]
+    .sort(() => Math.random() - 0.5).slice(0, 45);
+
+  people.forEach(p => {
+    p.group.visible = false;
+    p.walking = false;
+    p.falling = false;
+    p.gameCompleted = false;
+    delete p.panicSpeed;
+    delete p.panicX;
+    delete p.panicZ;
+    delete p.panicType;
+    delete p.panicStartAt;
+    delete p.panicTurned;
+    delete p.mallZone;
+    delete p.airportZone;
+    p.group.rotation.z = 0;
+  });
+
+  airportPeople.forEach((p, i) => {
+    const slot = airportSlots[i];
+
+    p.group.visible = true;
+    p.group.position.set(
+      slot.x + (Math.random() - 0.5) * 0.8,
+      0.66,
+      slot.z + (Math.random() - 0.5) * 0.8
+    );
+
+    p.baseY = 0.66;
+    p.walking = true;
+    p.airportZone = {
+      minX: slot.minX,
+      maxX: slot.maxX,
+      minZ: slot.minZ,
+      maxZ: slot.maxZ
+    };
+    p.startX = p.group.position.x;
+    p.startZ = p.group.position.z;
+    p.direction = Math.random() < 0.5 ? -1 : 1;
+    p.distance = 0;
+    p.speed = 0.006 + Math.random() * 0.004;
+    p.group.rotation.y = p.direction > 0 ? 0 : Math.PI;
+
+    giveHeldItem(
+      p,
+      availableItems[Math.floor(Math.random() * availableItems.length)],
+      availableColors[Math.floor(Math.random() * availableColors.length)]
+    );
+  });
+
+  targetSpecs = [
+    {type:'bag', color:'Red'},
+    {type:'phone', color:'Blue'},
+    {type:'briefcase', color:'Yellow'}
+  ];
+
+  gameTargets = [...airportPeople]
+    .sort(() => Math.random() - 0.5).slice(0, 3);
+
+  gameTargets.forEach((target, i) => {
+    giveHeldItem(target, targetSpecs[i].type, targetSpecs[i].color);
+  });
+
+  const reserved = new Set(targetSpecs.map(x => x.type + ':' + x.color));
+
+  airportPeople.forEach(person => {
+    if (gameTargets.includes(person)) return;
+    let attempts = 0;
+
+    while (reserved.has(person.heldItemKey) && attempts < 40) {
+      giveHeldItem(
+        person,
+        availableItems[Math.floor(Math.random() * availableItems.length)],
+        availableColors[Math.floor(Math.random() * availableColors.length)]
+      );
+      attempts++;
+    }
+  });
+
+  cluesEl.innerHTML = '';
+  gameTargets.forEach((target, i) => {
+    const clue = document.createElement('div');
+    clue.className = 'target-clue';
+    clue.id = `clue-${i}`;
+    clue.textContent = `${i + 1}. Find the person holding a ${target.heldItemLabel}`;
+    cluesEl.appendChild(clue);
+  });
+
+  document.getElementById('timer').textContent = '05:00';
+  updateGameHud();
+
+  camera.position.set(48, 32, 48);
+  controls.target.set(0, 3, -14);
+  controls.update();
+}
+
+
+const scope=document.createElement('div');
+scope.id='scope';
+scope.innerHTML=`
+  
+`;
+document.body.appendChild(scope);
+
+// ORIGINAL SMOOTH ORBIT CAMERA
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 6.5, -10);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 8;
+controls.maxDistance = 125;
+controls.minPolarAngle = 0.05;
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
+controls.update();
+
+document.getElementById('plus').onclick = () => {
+  controls.dollyIn(1.2);
+  controls.update();
+};
+
+document.getElementById('minus').onclick = () => {
+  controls.dollyOut(1.2);
+  controls.update();
+};
+
+document.getElementById('upMove').onclick = () => {
+  controls.target.y += 2;
+  controls.update();
+};
+
+document.getElementById('downMove').onclick = () => {
+  controls.target.y = Math.max(1, controls.target.y - 2);
+  controls.update();
+};
+
+// TAP TO LOCK TARGET, DRAG IS HANDLED BY ORBIT CONTROLS
+let tapStart = null;
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  tapStart = { x: e.clientX, y: e.clientY };
+});
+
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!tapStart) return;
+  const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+  if (moved < 10) trySelectTarget(e);
+  tapStart = null;
+});
+
+setInterval(() => {
+  if (!gameStarted || gameOver) return;
+  if (seconds > 0) seconds--;
+  document.getElementById('timer').textContent =
+    String(Math.floor(seconds / 60)).padStart(2, '0') + ':' +
+    String(seconds % 60).padStart(2, '0');
+  if (seconds <= 0) finishGame('TIME UP!');
+}, 1000);
+
+// ONE FINGER: rotate around the whole city
+// TWO FINGERS: pinch to zoom
+// TAP TO LOCK TARGET
+const targetRaycaster = new THREE.Raycaster();
+const targetPointer = new THREE.Vector2();
+let lockedTarget = null;
+
+const targetMarker = new THREE.Group();
+
+const plusMaterial = new THREE.MeshBasicMaterial({
+  color: 0xff1010,
+  depthTest: false,
+  depthWrite: false
+});
+
+const plusHorizontal = new THREE.Mesh(
+  new THREE.BoxGeometry(0.38, 0.055, 0.035),
+  plusMaterial
+);
+const plusVertical = new THREE.Mesh(
+  new THREE.BoxGeometry(0.055, 0.38, 0.035),
+  plusMaterial
+);
+
+targetMarker.add(plusHorizontal, plusVertical);
+targetMarker.renderOrder = 999;
+targetMarker.visible = false;
+scene.add(targetMarker);
+
+function lockTarget(group) {
+  lockedTarget = group;
+  targetMarker.visible = true;
+  console.log('TARGET LOCKED:', group.name || 'Human');
+}
+
+
+// SHOOT AND CROWD PANIC AUDIO
+let gameAudio = null;
+
+function playGunshot() {
+  const shot = new Audio('/audio/gunshot.mp3');
+  shot.volume = 1;
+  shot.currentTime = 0;
+  shot.play().catch(err => console.warn('Gunshot audio:', err));
+}
+
+// RECORDED CROWD SCREAMS + CARTESIA PANIC VOICES
+const panicVoiceFiles = [
+  '/audio/kabir-panic-test.mp3',
+  '/audio/panic-varun-fast.mp3',
+  '/audio/panic-rohan-fast.mp3',
+  '/audio/panic-deepak-fast.mp3'
+];
+
+let panicAudioPlayers = [];
+let panicAudioStopTimer = null;
+
+function stopPanicAudio() {
+  if (panicAudioStopTimer) clearTimeout(panicAudioStopTimer);
+  panicAudioStopTimer = null;
+
+  panicAudioPlayers.forEach(audio => {
+    audio.pause();
+    audio.currentTime = 0;
+  });
+  panicAudioPlayers = [];
+}
+
+function playPanicVoices() {
+  stopPanicAudio();
+
+  const crowd = new Audio('/audio/public-crowd-panic-5sec.mp3');
+  crowd.volume = 0.9;
+  panicAudioPlayers.push(crowd);
+  crowd.play().catch(err => console.warn('Crowd audio:', err));
+
+  const shuffled = [...panicVoiceFiles].sort(() => Math.random() - 0.5);
+  shuffled.slice(0, 3).forEach((file, i) => {
+    const voice = new Audio(file);
+    voice.volume = 0.8;
+    panicAudioPlayers.push(voice);
+
+    setTimeout(() => {
+      if (performance.now() < panicUntil) {
+        voice.play().catch(err => console.warn('Panic voice:', err));
+      }
+    }, 250 + i * 1050);
+  });
+
+  panicAudioStopTimer = setTimeout(stopPanicAudio, 5000);
+}
+
+// FIVE-SECOND PANIC RUN AFTER SHOOTING
+let panicUntil = 0;
+
+function triggerPanic() {
+  const now = performance.now();
+  panicUntil = now + 5000;
+
+  playGunshot();
+  playPanicVoices();
+
+  people.forEach(p => {
+    if (!p.walking) return;
+
+    if (p.panicSpeed === undefined) {
+      p.panicSpeed = p.speed;
+    }
+
+    const reaction = Math.random();
+    p.panicTurned = false;
+
+    if (reaction < 0.20) {
+      p.panicType = 'freeze';
+      p.panicStartAt = now + 1000 + Math.random() * 1000;
+      p.speed = 0.035;
+    } else if (reaction < 0.45) {
+      p.panicType = 'turn';
+      p.panicStartAt = now + 400 + Math.random() * 300;
+      p.speed = 0.085 + Math.random() * 0.025;
+    } else {
+      p.panicType = 'sprint';
+      p.panicStartAt = now;
+      p.speed = 0.10 + Math.random() * 0.035;
+    }
+
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 7 + Math.random() * 13;
+
+    const minX = currentLevel === 2 ? -13 : currentLevel === 3 ? -38 : -28;
+    const maxX = currentLevel === 2 ? 13 : currentLevel === 3 ? 38 : 28;
+    const minZ = currentLevel === 2 ? -7 : currentLevel === 3 ? -28 : -58;
+    const maxZ = currentLevel === 2 ? 7 : currentLevel === 3 ? 28 : 58;
+
+    p.panicX = THREE.MathUtils.clamp(
+      p.group.position.x + Math.sin(angle) * distance, minX, maxX
+    );
+    p.panicZ = THREE.MathUtils.clamp(
+      p.group.position.z + Math.cos(angle) * distance, minZ, maxZ
+    );
+  });
+}
+
+
+function createHitParticles(position) {
+  const count = 18;
+  const positions = new Float32Array(count * 3);
+  const velocities = [];
+
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = position.x;
+    positions[i * 3 + 1] = position.y;
+    positions[i * 3 + 2] = position.z;
+
+    velocities.push({
+      x: (Math.random() - 0.5) * 0.16,
+      y: Math.random() * 0.16 + 0.04,
+      z: (Math.random() - 0.5) * 0.16
+    });
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  const material = new THREE.PointsMaterial({
+    color: 0xd00018,
+    size: 0.14,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false
+  });
+
+  const particles = new THREE.Points(geometry, material);
+  particles.renderOrder = 1001;
+  scene.add(particles);
+
+  const started = performance.now();
+  let previous = started;
+
+  function animateParticles(now) {
+    const elapsed = now - started;
+    const delta = Math.min((now - previous) / 16.67, 2);
+    previous = now;
+
+    const array = geometry.attributes.position.array;
+
+    for (let i = 0; i < count; i++) {
+      const v = velocities[i];
+      array[i * 3] += v.x * delta;
+      array[i * 3 + 1] += v.y * delta;
+      array[i * 3 + 2] += v.z * delta;
+      v.y -= 0.008 * delta;
+    }
+
+    geometry.attributes.position.needsUpdate = true;
+    material.opacity = Math.max(0, 0.95 * (1 - elapsed / 500));
+
+    if (elapsed < 500) {
+      requestAnimationFrame(animateParticles);
+    } else {
+      scene.remove(particles);
+      geometry.dispose();
+      material.dispose();
+    }
+  }
+
+  requestAnimationFrame(animateParticles);
+}
+
+
+function triggerCameraShake() {
+  const canvas = renderer.domElement;
+  canvas.classList.remove('impact-camera-shake');
+  void canvas.offsetWidth;
+  canvas.classList.add('impact-camera-shake');
+
+  setTimeout(() => {
+    canvas.classList.remove('impact-camera-shake');
+  }, 380);
+}
+
+// LEVEL 2: DISTINCT MEDICAL CLUE SOUNDS
+let hospitalAudioContext = null;
+
+function playHospitalClueSound(index) {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    if (!hospitalAudioContext) {
+      hospitalAudioContext = new AudioContextClass();
+    }
+
+    const ctx = hospitalAudioContext;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const patterns = [
+      [660, 880],       // Red Medical Case
+      [520, 780, 1040], // Yellow Biohazard Folder
+      [440, 660, 880]   // Blue Oxygen Pack
+    ];
+
+    const notes = patterns[index] || patterns[0];
+    notes.forEach((frequency, i) => {
+      const start = ctx.currentTime + i * 0.13;
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.23);
+    });
+  } catch (error) {
+    console.warn('Hospital clue sound unavailable:', error);
+  }
+}
+
+function shootLockedTarget() {
+  if (gameOver) return;
+  if (!lockedTarget) {
+    console.log('No locked target to shoot');
+    return;
+  }
+
+  const victim = people.find(p => p.group === lockedTarget);
+  if (!victim || victim.falling) return;
+
+  triggerPanic();
+
+  const targetIndex = gameTargets.indexOf(victim);
+  const correctTarget = targetIndex !== -1 && !victim.gameCompleted;
+
+  if (correctTarget) {
+    victim.gameCompleted = true;
+    completedTargets++;
+
+    if (currentLevel === 2) {
+      playHospitalClueSound(targetIndex);
+    }
+
+    const clueEl = document.getElementById(`clue-${targetIndex}`);
+    if (clueEl) {
+      clueEl.classList.add('clue-complete');
+      clueEl.textContent += '  ✓';
+    }
+    updateGameHud();
+
+    if (completedTargets >= 3) {
+      setTimeout(() => finishGame('MISSION COMPLETE!'), 900);
+    }
+  } else {
+    heartsLeft--;
+    updateGameHud();
+  }
+
+  // BULLET TRACER
+  lockedTarget.updateWorldMatrix(true, true);
+  const bounds = new THREE.Box3().setFromObject(lockedTarget);
+  const impactPoint = bounds.getCenter(new THREE.Vector3());
+
+  const tracerGeometry = new THREE.BufferGeometry().setFromPoints([
+    camera.position.clone(),
+    impactPoint.clone()
+  ]);
+  const tracerMaterial = new THREE.LineBasicMaterial({
+    color: 0xffee88,
+    transparent: true,
+    opacity: 1,
+    depthTest: false
+  });
+  const tracer = new THREE.Line(tracerGeometry, tracerMaterial);
+  tracer.renderOrder = 1000;
+  scene.add(tracer);
+
+  setTimeout(() => {
+    scene.remove(tracer);
+    tracerGeometry.dispose();
+    tracerMaterial.dispose();
+  }, 140);
+
+  // HIT FLASH
+  const flashMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffdd44,
+    transparent: true,
+    opacity: 1
+  });
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 12, 8),
+    flashMaterial
+  );
+  flash.position.copy(impactPoint);
+  scene.add(flash);
+
+  setTimeout(() => {
+    scene.remove(flash);
+    flash.geometry.dispose();
+    flashMaterial.dispose();
+  }, 260);
+
+  createHitParticles(impactPoint);
+  triggerCameraShake();
+
+  // EVERY SHOT CHARACTER FALLS
+  victim.falling = true;
+  victim.fallStarted = performance.now();
+  victim.fallDirection = Math.random() < 0.5 ? -1 : 1;
+  victim.walking = false;
+
+  targetMarker.visible = false;
+  lockedTarget = null;
+
+  console.log(correctTarget ? 'CORRECT TARGET HIT' : 'WRONG PERSON HIT - HEART LOST');
+
+  if (heartsLeft <= 0) {
+    setTimeout(() => finishGame('GAME OVER'), 900);
+  }
+}
+
+document.getElementById('shootBtn').addEventListener('click', shootLockedTarget);
+
+
+function getTargetGroup(obj) {
+  let current = obj;
+  while (current) {
+    if (current.userData.targetGroup) return current.userData.targetGroup;
+    if (current === window.indianMaleCharacter) return current;
+    current = current.parent;
+  }
+  return null;
+}
+
+function trySelectTarget(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  targetPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  targetPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  targetRaycaster.setFromCamera(targetPointer, camera);
+
+  const selectable = [];
+  people.forEach(p => {
+    if (!p.group.visible) return;
+    p.group.traverse(obj => {
+      if (obj.isMesh) selectable.push(obj);
+    });
+  });
+
+  if (window.indianMaleCharacter) {
+    window.indianMaleCharacter.traverse(obj => {
+      if (obj.isMesh) selectable.push(obj);
+    });
+  }
+
+  const hits = targetRaycaster.intersectObjects(selectable, false);
+  for (const hit of hits) {
+    const group = getTargetGroup(hit.object);
+    if (group) {
+      lockTarget(group);
+      return true;
+    }
+  }
+  console.log('No human at tapped position');
+  return false;
+}
+
+// LOAD REALISTIC INDIAN CITY ENVIRONMENT
+const cityLoader = new GLTFLoader();
+let cityEnvironment = null;
+
+cityLoader.load(
+  '/indian_city_street.glb',
+  (gltf) => {
+    const city = gltf.scene;
+    cityEnvironment = city;
+    city.name = 'Indian_City_Street_Environment';
+    scene.add(city);
+
+    // COLORFUL NAME BOARDS FOR 14 CITY BUILDINGS
+    const buildingNames = [
+      'POONAM PALM',
+      'ROYAL PALM',
+      'KARARI TOWER',
+      'M AMIN TOWER',
+      'SAI SANGAM',
+      'DANGE COMPLEX 1',
+      'DANGE COMPLEX 2',
+      'DANGE COMPLEX 3',
+      'DANGE CROWN',
+      'ALIVIA HEIGHT',
+      'GULSHAN TOWER',
+      'SUNRISE RESIDENCY',
+      'SHREEJI PLAZA',
+      'OM SAI HEIGHTS'
+    ];
+
+    const boardColors = [
+      '#d62828', '#1565c0', '#6a1b9a', '#008577',
+      '#ef6c00', '#283593', '#ad1457', '#2e7d32',
+      '#4527a0', '#0277bd', '#c62828', '#00695c',
+      '#5e35b1', '#bf360c'
+    ];
+
+    buildingNames.forEach((name, index) => {
+      const building = city.getObjectByName(
+        `Building_${index + 1}_` +
+        ['6F','4F','7F','3F','5F','8F','2F','7F','3F','6F','4F','5F','6F','3F'][index]
+      );
+      if (!building) {
+        console.warn('Building not found for sign:', name);
+        return;
+      }
+
+      building.updateWorldMatrix(true, true);
+      const bounds = new THREE.Box3().setFromObject(building);
+      if (bounds.isEmpty()) return;
+
+      const width = Math.max(4, Math.min(bounds.max.x - bounds.min.x, 13));
+      const height = width * 0.22;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 220;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = boardColors[index];
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 12;
+      ctx.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
+
+      ctx.font = 'bold 78px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#000000';
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = '#ffffff';
+
+      let fontSize = 78;
+      while (ctx.measureText(name).width > 940 && fontSize > 34) {
+        fontSize -= 2;
+        ctx.font = `bold ${fontSize}px Arial`;
+      }
+      ctx.fillText(name, 512, 110);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+
+      const board = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        new THREE.MeshBasicMaterial({
+          map: texture,
+          side: THREE.DoubleSide,
+          toneMapped: false
+        })
+      );
+
+      const worldPosition = new THREE.Vector3(
+        (bounds.min.x + bounds.max.x) / 2,
+        bounds.min.y + (bounds.max.y - bounds.min.y) * 0.72,
+        bounds.max.z + 0.18
+      );
+
+      board.position.copy(city.worldToLocal(worldPosition));
+      board.renderOrder = 10;
+      city.add(board);
+    });
+
+    console.log('14 colorful city building name boards added');
+
+    oldCity.visible = false;
+
+    if (currentLevel === 1) {
+      city.visible = true;
+      camera.position.set(16, 11, 48);
+      controls.target.set(0, 6.5, -10);
+      controls.update();
+    } else {
+      city.visible = false;
+    }
+
+    console.log('Indian city environment loaded successfully');
+  },
+  undefined,
+  (error) => {
+    console.error('City GLB loading failed:', error);
+  }
+);
+
+let previousFrameTime = 0;
+
+function animate(t){
+  requestAnimationFrame(animate);
+
+  hospitalData.update(t / 1000);
+
+  const delta = previousFrameTime
+    ? Math.min((t - previousFrameTime) / 1000, 0.05)
+    : 0;
+  previousFrameTime = t;
+
+  controls.update();
+
+  if (lockedTarget) {
+    lockedTarget.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(lockedTarget);
+    const pos = new THREE.Vector3();
+    lockedTarget.getWorldPosition(pos);
+    const topY = bounds.isEmpty() ? pos.y + 2.5 : bounds.max.y;
+    targetMarker.position.set(pos.x, topY + 0.18, pos.z);
+    targetMarker.quaternion.copy(camera.quaternion);
+  }
+
+  const panicActive = performance.now() < panicUntil;
+
+  people.forEach(p => {
+    // TARGET FALL ANIMATION
+    if (p.falling) {
+      const elapsed = performance.now() - p.fallStarted;
+      const progress = Math.min(elapsed / 850, 1);
+      const eased = progress * progress * (3 - 2 * progress);
+
+      p.group.rotation.z = p.fallDirection * eased * 1.48;
+      p.group.position.y = p.baseY + Math.sin(progress * Math.PI) * 0.10;
+
+      if (progress >= 1) {
+        p.falling = false;
+        p.walking = false;
+        p.group.rotation.z = p.fallDirection * 1.48;
+        p.group.position.y = p.baseY;
+      }
+      return;
+    }
+
+    if (!p.walking) return;
+
+    if (!panicActive && p.panicSpeed !== undefined) {
+      p.speed = p.panicSpeed;
+      delete p.panicSpeed;
+      delete p.panicX;
+      delete p.panicZ;
+      delete p.panicType;
+      delete p.panicStartAt;
+      delete p.panicTurned;
+    }
+
+    const reactionWaiting = panicActive &&
+      p.panicType && performance.now() < p.panicStartAt;
+
+    const face = p.headPivot.userData;
+    const scared = panicActive && p.panicType;
+    face.panicEyes.forEach(eye => {
+      eye.scale.y = scared ? 1.65 : 1;
+    });
+    face.panicBrows.forEach((brow, i) => {
+      brow.position.y = scared ? .125 : .095;
+      brow.rotation.z = scared ? (i === 0 ? -.18 : .18) : 0;
+    });
+    face.panicMouth.visible = !!scared;
+
+    if (reactionWaiting && p.panicType === 'turn' && !p.panicTurned) {
+      p.group.rotation.y += Math.PI;
+      p.panicTurned = true;
+    }
+
+    const move = reactionWaiting ? 0 : p.speed * 60 * delta;
+
+    if (panicActive && p.panicX !== undefined && !reactionWaiting) {
+      let dx = p.panicX - p.group.position.x;
+      let dz = p.panicZ - p.group.position.z;
+      let distance = Math.hypot(dx, dz);
+
+      if (distance < 1.5) {
+        const angle = Math.random() * Math.PI * 2;
+        const range = 6 + Math.random() * 12;
+
+        const minX = currentLevel === 2 ? -13 : currentLevel === 3 ? -38 : -28;
+        const maxX = currentLevel === 2 ? 13 : currentLevel === 3 ? 38 : 28;
+        const minZ = currentLevel === 2 ? -7 : currentLevel === 3 ? -28 : -58;
+        const maxZ = currentLevel === 2 ? 7 : currentLevel === 3 ? 28 : 58;
+
+        p.panicX = THREE.MathUtils.clamp(
+          p.group.position.x + Math.sin(angle) * range, minX, maxX
+        );
+        p.panicZ = THREE.MathUtils.clamp(
+          p.group.position.z + Math.cos(angle) * range, minZ, maxZ
+        );
+
+        dx = p.panicX - p.group.position.x;
+        dz = p.panicZ - p.group.position.z;
+        distance = Math.hypot(dx, dz);
+      }
+
+      if (distance > 0.001) {
+        let steerX = dx / distance;
+        let steerZ = dz / distance;
+        let avoidX = 0;
+        let avoidZ = 0;
+
+        for (const other of people) {
+          if (other === p || !other.walking) continue;
+
+          const ox = p.group.position.x - other.group.position.x;
+          const oz = p.group.position.z - other.group.position.z;
+          const d = Math.hypot(ox, oz);
+
+          if (d > 0.001 && d < 1.5) {
+            const strength = (1.5 - d) / 1.5;
+            avoidX += (ox / d) * strength;
+            avoidZ += (oz / d) * strength;
+          }
+        }
+
+        steerX += avoidX * 1.8;
+        steerZ += avoidZ * 1.8;
+
+        const steerLength = Math.hypot(steerX, steerZ) || 1;
+        steerX /= steerLength;
+        steerZ /= steerLength;
+
+        p.group.position.x += steerX * move;
+        p.group.position.z += steerZ * move;
+        p.group.rotation.y = Math.atan2(steerX, steerZ);
+      }
+    } else if (!panicActive && !reactionWaiting) {
+      p.group.position.z += p.direction * move;
+
+      const zLimit = currentLevel === 2 ? 7 : currentLevel === 3 ? 28 : 58;
+      if (p.group.position.z > zLimit || p.group.position.z < -zLimit) {
+        p.direction *= -1;
+        p.group.position.z = THREE.MathUtils.clamp(
+          p.group.position.z, -zLimit, zLimit
+        );
+      }
+
+      p.group.rotation.y = p.direction > 0 ? 0 : Math.PI;
+    }
+
+    // Keep Mall NPCs inside their assigned perimeter corridor.
+    if (currentLevel === 3 && p.mallZone) {
+      p.group.position.x = THREE.MathUtils.clamp(
+        p.group.position.x, p.mallZone.minX, p.mallZone.maxX
+      );
+      p.group.position.z = THREE.MathUtils.clamp(
+        p.group.position.z, p.mallZone.minZ, p.mallZone.maxZ
+      );
+    }
+
+    // Keep Airport passengers inside their terminal walking lanes.
+    if (currentLevel === 4 && p.airportZone) {
+      p.group.position.x = THREE.MathUtils.clamp(
+        p.group.position.x, p.airportZone.minX, p.airportZone.maxX
+      );
+      p.group.position.z = THREE.MathUtils.clamp(
+        p.group.position.z, p.airportZone.minZ, p.airportZone.maxZ
+      );
+    }
+
+    p.distance += move;
+
+    const runFactor = THREE.MathUtils.clamp((p.speed - 0.035) / 0.045, 0, 1);
+    const walkCycle = t * (0.006 + p.speed * 0.12) + p.phase + runFactor * t * 0.0008;
+    const swing = Math.sin(walkCycle) * (0.65 + runFactor * 0.35);
+
+    p.legs[0].rotation.x = swing;
+    p.legs[1].rotation.x = -swing;
+
+    // NATURAL KNEE BENDING
+    const leftBend = Math.max(0, -Math.sin(walkCycle)) * (.65 + runFactor * .65);
+    const rightBend = Math.max(0, Math.sin(walkCycle)) * (.65 + runFactor * .65);
+
+    p.legs[0].userData.knee.rotation.x = leftBend;
+    p.legs[1].userData.knee.rotation.x = rightBend;
+    p.legs[0].userData.foot.rotation.x = -leftBend * .45;
+    p.legs[1].userData.foot.rotation.x = -rightBend * .45;
+    p.arms[0].rotation.x = -swing * (0.7 + runFactor * 0.35);
+    p.arms[1].rotation.x = swing * (0.7 + runFactor * 0.35);
+
+    p.forearms[0].rotation.x = .12 + Math.max(0, swing) * .22;
+    p.forearms[1].rotation.x = .12 + Math.max(0, -swing) * .22;
+
+    if (!panicActive) p.group.rotation.y = p.direction > 0 ? 0 : Math.PI;
+    p.group.position.y = p.baseY + Math.abs(Math.sin(walkCycle)) * (0.025 + runFactor * 0.045);
+
+    p.body.rotation.z = Math.sin(walkCycle) * 0.035 - runFactor * 0.10;
+    p.headPivot.rotation.y = Math.sin(walkCycle * 0.5) * 0.10;
+    p.headPivot.rotation.z = Math.sin(walkCycle) * 0.025;
+  });
+
+  renderer.render(scene,camera);
+}
+animate(0);
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});

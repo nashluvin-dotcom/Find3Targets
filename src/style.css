@@ -1,0 +1,529 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #080b10;
+  font-family: Arial, sans-serif;
+  touch-action: none;
+}
+
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#scope {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crosshair {
+  position: relative;
+  width: 26px;
+  height: 26px;
+}
+
+.crosshair::before,
+.crosshair::after {
+  content: "";
+  position: absolute;
+  background: rgba(255,255,255,.95);
+  box-shadow: 0 0 3px #000;
+}
+
+.crosshair::before {
+  width: 2px;
+  height: 26px;
+  left: 12px;
+  top: 0;
+}
+
+.crosshair::after {
+  width: 26px;
+  height: 2px;
+  left: 0;
+  top: 12px;
+}
+
+#hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 15px;
+  text-align: center;
+  color: white;
+  text-shadow: 0 2px 5px black;
+  pointer-events: none;
+}
+
+#hud h2 {
+  font-size: 21px;
+  letter-spacing: 3px;
+}
+
+#hud p {
+  color: #e5c77b;
+  font-size: 10px;
+  letter-spacing: 2px;
+  margin-top: 5px;
+}
+
+#timer {
+  font-size: 30px;
+  font-weight: bold;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+#count {
+  color: #8effa7;
+  font-size: 14px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+#zoom {
+  position: fixed;
+  right: 12px;
+  top: auto;
+  bottom: 155px;
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+#zoom button {
+  width: 52px;
+  height: 52px;
+  border: 1px solid #d8c17b;
+  border-radius: 50%;
+  background: rgba(10,15,20,.9);
+  color: white;
+  font-size: 28px;
+}
+
+#zoom button:active {
+  background: #9b7b35;
+}
+
+#zoom button {
+  display: none;
+}
+
+#zoomInstruction {
+  display: block;
+  padding: 12px 16px;
+  border: 1px solid rgba(229,199,123,.8);
+  border-radius: 22px;
+  background: rgba(10,15,20,.82);
+  color: #ffe39a;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px #000;
+}
+
+#targetInstruction {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border: 1px solid rgba(142,255,167,.8);
+  border-radius: 20px;
+  background: rgba(5,20,12,.82);
+  color: #aaffbd;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px #000;
+}
+
+#verticalMove {
+  display: none !important;
+  position: fixed;
+  left: 18px;
+  bottom: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+#verticalMove button {
+  width: 52px;
+  height: 52px;
+  border: 1px solid #d8c17b;
+  border-radius: 50%;
+  background: rgba(10,15,20,.9);
+  color: white;
+  font-size: 22px;
+}
+
+#verticalMove button:active {
+  background: #9b7b35;
+}
+
+#shootBtn {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: 116px;
+  height: 58px;
+  border: 2px solid #ffaaaa;
+  border-radius: 30px;
+  background: linear-gradient(145deg, #ff3030, #a90000);
+  color: white;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  box-shadow: 0 0 18px rgba(255,0,0,.55);
+  pointer-events: auto;
+  z-index: 1000;
+}
+
+#shootBtn:active {
+  transform: translateX(-50%) scale(.92);
+  background: #ff5555;
+}
+
+
+/* SHORT CINEMATIC CAMERA SHAKE ON TARGET IMPACT */
+canvas.impact-camera-shake {
+  animation: impactCameraShake 0.36s ease-out;
+}
+
+@keyframes impactCameraShake {
+  0%   { transform: translate(0, 0); }
+  15%  { transform: translate(-5px, 3px); }
+  30%  { transform: translate(5px, -3px); }
+  45%  { transform: translate(-4px, -2px); }
+  60%  { transform: translate(3px, 2px); }
+  75%  { transform: translate(-2px, 1px); }
+  100% { transform: translate(0, 0); }
+}
+
+
+/* MISSION HUD */
+#hud { padding: 10px 12px; box-sizing: border-box; }
+#hud h2 { margin: 2px 0; font-size: 18px; }
+#hud p { margin: 2px 0; }
+#timer {
+  position: fixed; top: 12px; right: 12px; margin: 0;
+  padding: 6px 10px; border: 1px solid #e5c77b; border-radius: 10px;
+  background: rgba(0,0,0,.72); font-size: 23px; z-index: 1001;
+}
+#hearts {
+  position: fixed; top: 12px; left: 12px; z-index: 1001;
+  font-size: 23px; letter-spacing: 2px; text-shadow: 0 2px 5px #000;
+}
+#clues {
+  position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+  width: min(92vw, 360px); display: flex; flex-direction: column;
+  gap: 5px; pointer-events: none; z-index: 1001;
+}
+.target-clue {
+  padding: 6px 9px; border: 1px solid #fff; border-radius: 8px;
+  background: rgba(0,0,0,.76); color: white;
+  font-size: 13px; font-weight: 800; text-align: center;
+}
+.target-clue.clue-complete {
+  color: #6dff91; border-color: #35ed68;
+  background: rgba(0,55,18,.88);
+}
+#gameOverPanel {
+  position: fixed; inset: 0; z-index: 3000; display: flex;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,.82);
+}
+.game-over-card {
+  width: min(82vw, 340px); padding: 25px 18px;
+  border: 2px solid #d8c17b; border-radius: 18px;
+  background: #111923; color: white; text-align: center;
+}
+.game-over-card h2 { color: #ffd66b; font-size: 25px; }
+.game-over-card button {
+  margin-top: 14px; padding: 12px 30px; border: 0;
+  border-radius: 25px; background: #d6aa42;
+  color: #17120a; font-size: 17px; font-weight: 900;
+}
+
+/* MAIN WELCOME SCREEN */
+body.intro-screen {
+  overflow: hidden;
+}
+
+body.intro-screen canvas,
+body.intro-screen #hud {
+  visibility: hidden;
+}
+
+#welcomeScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  background: #080d16;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#welcomeScreen img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#startGameBtn {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 7vh;
+  min-width: 190px;
+  padding: 17px 30px;
+  border: 3px solid #ffe49a;
+  border-radius: 40px;
+  background: linear-gradient(145deg, #ff3939, #a90000);
+  color: white;
+  font-size: 22px;
+  font-weight: 1000;
+  letter-spacing: 2px;
+  box-shadow: 0 0 25px rgba(255,35,35,.8);
+}
+
+#startGameBtn:active {
+  transform: scale(.94);
+}
+
+
+/* LEVEL SELECTION MENU */
+.level-actions {
+  position: relative;
+  z-index: 3;
+  width: min(92%, 430px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+  margin: 0 0 5vh;
+}
+
+.level-actions button {
+  width: 100%;
+  min-width: 0;
+  min-height: 62px;
+  padding: 12px 6px;
+  border: 2px solid #ffe49a;
+  border-radius: 16px;
+  color: #fff;
+  font-size: clamp(12px, 3.5vw, 16px);
+  font-weight: 900;
+  letter-spacing: .3px;
+  background: linear-gradient(145deg, #ff3939, #a90000);
+  box-shadow: 0 0 20px rgba(255,35,35,.45);
+}
+
+#startHospitalBtn {
+  background: linear-gradient(145deg, #168bd2, #063b83);
+  border-color: #9bdcff;
+  box-shadow: 0 0 20px rgba(30,144,255,.45);
+}
+
+.level-actions button:active {
+  transform: scale(.96);
+}
+
+/* WELCOME AND LEVEL SELECTION LAYOUT */
+#welcomeScreen {
+  align-items: center;
+}
+
+.main-menu {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 5vh;
+}
+
+.main-menu[hidden],
+.level-select-panel[hidden] {
+  display: none !important;
+}
+
+#startGameBtn {
+  margin-bottom: 0;
+}
+
+.level-select-panel {
+  position: relative;
+  z-index: 3;
+  width: min(92%, 430px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 5vh;
+}
+
+.level-select-title {
+  color: #fff;
+  font-size: clamp(21px, 5.5vw, 29px);
+  font-weight: 1000;
+  letter-spacing: 1.5px;
+  text-align: center;
+  text-shadow: 0 3px 12px #000, 0 0 15px #ff3030;
+}
+
+.level-actions button {
+  min-height: 76px;
+  text-shadow: 0 2px 4px #000;
+}
+
+#selectHospitalBtn {
+  background: linear-gradient(145deg, #168bd2, #063b83);
+  border-color: #9bdcff;
+}
+
+#selectMallBtn {
+  background: linear-gradient(145deg, #159b65, #07532f);
+  border-color: #a4ffd0;
+}
+
+#selectAirportBtn {
+  background: linear-gradient(145deg, #8050d8, #392078);
+  border-color: #d5bdff;
+}
+
+/* FULL-SCREEN BLACK LEVEL SELECTION PAGE */
+#welcomeScreen.level-selection-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #050505;
+}
+
+#welcomeScreen.level-selection-page > img {
+  display: none;
+}
+
+#levelSelectPanel {
+  display: none;
+}
+
+#levelSelectPanel[hidden] {
+  display: none !important;
+}
+
+#welcomeScreen.level-selection-page #levelSelectPanel {
+  display: flex;
+}
+
+#levelSelectPanel.level-select-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  margin: 0;
+  padding: max(22px, env(safe-area-inset-top)) 14px
+           max(18px, env(safe-area-inset-bottom));
+  background: #050505;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+.level-select-title {
+  margin: 0 0 8px;
+  font-size: clamp(23px, 6vw, 30px);
+}
+
+.level-actions {
+  width: min(100%, 440px);
+  margin: 0;
+  gap: 13px;
+}
+
+.level-actions button.level-card {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  min-height: 0;
+  aspect-ratio: 0.78;
+  border: 2px solid #d8b45b;
+  border-radius: 13px;
+  background: #111;
+  box-shadow: 0 0 14px rgba(218, 175, 72, .25);
+}
+
+.level-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.level-card span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 11px 3px;
+  color: #fff;
+  background: linear-gradient(transparent, rgba(0,0,0,.95));
+  font-size: clamp(12px, 3.4vw, 16px);
+  font-weight: 1000;
+  line-height: 1.35;
+  text-align: center;
+  text-shadow: 0 2px 5px #000;
+}
+
+.level-actions button.level-card:active {
+  transform: scale(.96);
+}
+
+#airportMuteBtn {
+  display: none;
+  position: fixed;
+  top: 16px;
+  right: 14px;
+  z-index: 2000;
+  pointer-events: auto;
+  padding: 10px 14px;
+  border: 2px solid #70e6ff;
+  border-radius: 22px;
+  background: rgba(5, 25, 42, .92);
+  color: white;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  box-shadow: 0 0 12px rgba(60, 210, 255, .45);
+}
+#airportMuteBtn.muted {
+  border-color: #ff7777;
+  background: rgba(65, 10, 10, .94);
+  box-shadow: 0 0 12px rgba(255, 70, 70, .4);
+}

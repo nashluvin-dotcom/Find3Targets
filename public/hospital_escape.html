@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Find 3 Targets – Level 2: Hospital Escape</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body { overflow: hidden; background: #0d1b2a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; }
+  #gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .top-bar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .panel { background: rgba(10, 22, 36, 0.78); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 8px 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
+  .title-badge { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #4fc3f7; font-weight: 700; }
+  .hearts { font-size: 18px; letter-spacing: 2px; margin-top: 2px; }
+  .timer { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; text-align: right; }
+  .timer.danger { color: #ff5252; animation: pulse 0.8s infinite alternate; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.55; } }
+
+  /* Clues */
+  .clues-bar { position: absolute; top: 72px; left: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .clue-item { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; background: rgba(10, 22, 36, 0.78); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 5px 10px; transition: all 0.3s ease; }
+  .clue-dot { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.6); flex-shrink: 0; }
+  .clue-item.done { opacity: 0.5; text-decoration: line-through; border-color: #4caf50; background: rgba(20, 60, 30, 0.8); }
+
+  /* Floor Controls */
+  .floor-controls { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+  .floor-btn { width: 48px; height: 42px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: rgba(10, 22, 36, 0.8); color: #e0f2fe; font-weight: 700; font-size: 12px; cursor: pointer; backdrop-filter: blur(6px); transition: all 0.15s; }
+  .floor-btn.active { background: #0284c7; border-color: #7dd3fc; color: #fff; box-shadow: 0 0 12px rgba(56,189,248,0.6); }
+
+  /* Crosshair */
+  #crosshair { position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); pointer-events: none; transition: transform 0.1s; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,0.85); box-shadow: 0 0 4px rgba(0,0,0,0.8); }
+  #crosshair::before { top: 50%; left: 0; right: 0; height: 2px; transform: translateY(-50%); }
+  #crosshair::after { left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); }
+  .crosshair-ring { position: absolute; inset: 4px; border: 2px solid rgba(56,189,248,0.9); border-radius: 50%; transition: all 0.15s; }
+  #crosshair.locked .crosshair-ring { border-color: #ff3b30; transform: scale(0.85); box-shadow: 0 0 12px rgba(255,59,48,0.85); }
+  #crosshair.locked::before, #crosshair.locked::after { background: #ff3b30; }
+
+  /* Bottom Controls */
+  .bottom-bar { position: absolute; bottom: 18px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  .hint-text { font-size: 11px; color: rgba(255,255,255,0.75); background: rgba(10,22,36,0.65); padding: 6px 10px; border-radius: 8px; max-width: 55%; }
+  #shootBtn { pointer-events: auto; width: 82px; height: 82px; border-radius: 50%; border: 3px solid #fca5a5; background: radial-gradient(circle at 30% 30%, #ef4444, #991b1b); color: #fff; font-weight: 900; font-size: 14px; letter-spacing: 1px; box-shadow: 0 6px 20px rgba(239,68,68,0.55); cursor: pointer; active: scale(0.92); transition: transform 0.08s; }
+  #shootBtn:active { transform: scale(0.9); }
+
+  /* Feedback Toast */
+  #toast { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 20px; font-weight: 800; font-size: 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
+  #toast.show { opacity: 1; }
+  #toast.good { background: rgba(22, 163, 74, 0.92); }
+  #toast.bad { background: rgba(220, 38, 38, 0.92); }
+
+  /* Overlay Screen */
+  #overlay { position: fixed; inset: 0; background: rgba(7, 15, 25, 0.88); backdrop-filter: blur(10px); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 30; padding: 24px; text-align: center; }
+  #overlay.hidden { display: none; }
+  #overlay h1 { font-size: 28px; color: #38bdf8; margin-bottom: 6px; letter-spacing: 1px; }
+  #overlay h2 { font-size: 16px; color: #e2e8f0; margin-bottom: 18px; font-weight: 500; }
+  #overlay p { font-size: 13px; color: #cbd5e1; max-width: 340px; line-height: 1.5; margin-bottom: 22px; }
+  #startBtn { pointer-events: auto; padding: 14px 36px; border-radius: 12px; border: none; background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; font-size: 16px; font-weight: 800; letter-spacing: 1px; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.5); }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <div class="top-bar">
+    <div class="panel">
+      <div class="title-badge">Level 2 • Hospital Escape</div>
+      <div class="hearts" id="heartsDisplay">❤️❤️❤️</div>
+    </div>
+    <div class="panel">
+      <div class="title-badge" style="text-align:right">Time Left</div>
+      <div class="timer" id="timerDisplay">05:00</div>
+    </div>
+  </div>
+
+  <div class="clues-bar">
+    <div class="clue-item" id="clue-0"><span class="clue-dot" style="background:#ef4444"></span>Red Medical Case</div>
+    <div class="clue-item" id="clue-1"><span class="clue-dot" style="background:#facc15"></span>Yellow Biohazard Folder</div>
+    <div class="clue-item" id="clue-2"><span class="clue-dot" style="background:#3b82f6"></span>Blue Oxygen Pack</div>
+  </div>
+
+  <div class="floor-controls">
+    <button class="floor-btn" data-floor="3">ROOF</button>
+    <button class="floor-btn" data-floor="2">2F</button>
+    <button class="floor-btn" data-floor="1">1F</button>
+    <button class="floor-btn active" data-floor="0">GF</button>
+  </div>
+
+  <div id="crosshair"><div class="crosshair-ring"></div></div>
+  <div id="toast"></div>
+
+  <div class="bottom-bar">
+    <div class="hint-text">1-finger drag: Rotate • 2-finger pinch: Zoom<br>Use floor buttons to inspect levels</div>
+    <button id="shootBtn">SHOOT</button>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1 id="overlayTitle">FIND 3 TARGETS</h1>
+  <h2 id="overlaySub">Level 2: Hospital Escape</h2>
+  <p id="overlayDesc">Explore the 4-storey Indian hospital (GF, 1F, 2F, Rooftop). Spot the 3 hidden targets among 68 doctors, nurses, patients, visitors &amp; guards carrying the Red Medical Case, Yellow Biohazard Folder, and Blue Oxygen Pack.</p>
+  <button id="startBtn">START MISSION</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// --- Web Audio API Synthesizer ---
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx;
+function initAudio() { if (!audioCtx) audioCtx = new AudioCtx(); }
+function playShotSound() {
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(35, audioCtx.currentTime + 0.18);
+  gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.22);
+}
+function playBeep(freq, dur, type='sine') {
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + dur);
+}
+
+// --- Game State ---
+let hearts = 3;
+let timeLeft = 300;
+let targetsFound = 0;
+let gameActive = false;
+let timerInterval = null;
+let shakeTime = 0;
+let currentFloor = 0;
+const FLOOR_HEIGHT = 4.2;
+
+// --- Three.js Scene Setup ---
+const canvas = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8ecae6);
+scene.fog = new THREE.Fog(0x8ecae6, 38, 95);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.2, 160);
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(0xe0f7fa, 0x52616b, 1.0);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+sunLight.position.set(28, 42, 24);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1536;
+sunLight.shadow.mapSize.height = 1536;
+sunLight.shadow.camera.near = 5;
+sunLight.shadow.camera.far = 100;
+sunLight.shadow.bias = -0.00015;
+sunLight.shadow.normalBias = 0.025;
+const d = 28;
+sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+scene.add(sunLight);
+
+// --- Materials ---
+const floorMat = new THREE.MeshStandardMaterial({
+  color: 0xe8eef3, roughness: 0.24, metalness: 0.08
+});
+const roofMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+const wallMat = new THREE.MeshStandardMaterial({
+  color: 0xf5f8fc, roughness: 0.58, metalness: 0.015
+});
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0x9bdcf5,
+  transparent: true,
+  opacity: 0.42,
+  roughness: 0.12,
+  metalness: 0.32,
+  clearcoat: 0.85,
+  clearcoatRoughness: 0.08
+});
+const pillarMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.6 });
+const facadeFrameMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.24 });
+const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.7 });
+const bedMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.6 });
+const doorMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, metalness: 0.3 });
+
+// Helper: Signboard Texture
+function createSign(text, bgColor='#0369a1', fgColor='#ffffff', w=5, h=1.1) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgColor; ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; ctx.strokeRect(6, 6, 500, 116);
+  ctx.fillStyle = fgColor; ctx.font = 'bold 46px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 64);
+  const tex = new THREE.CanvasTexture(c);
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+}
+
+// --- Build Multi-Storey Hospital ---
+const buildingW = 32, buildingD = 20;
+const animatedDoors = [];
+const elevatorDoors = [];
+
+// Ground surrounding hospital
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.1;
+ground.receiveShadow = true;
+scene.add(ground);
+
+
+// --- Hospital Exterior: Ambulance Bay, Parking & Garden ---
+const extWhite=new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.65});
+const extRed=new THREE.MeshStandardMaterial({color:0xdc2626,roughness:0.55});
+const extBlue=new THREE.MeshStandardMaterial({color:0x0284c7,roughness:0.5});
+const extDark=new THREE.MeshStandardMaterial({color:0x334155,roughness:0.8});
+const extMetal=new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.72,roughness:0.28});
+const extGlass=new THREE.MeshStandardMaterial({color:0x7dd3fc,metalness:0.25,roughness:0.18});
+const grassMat=new THREE.MeshStandardMaterial({color:0x4d9b50,roughness:1});
+const pathMat=new THREE.MeshStandardMaterial({color:0xd6d3d1,roughness:0.95});
+
+// Emergency driveway and ambulance bay in front of entrance
+const driveway=new THREE.Mesh(new THREE.BoxGeometry(25,0.035,9),extDark);
+driveway.position.set(0,-0.045,17); scene.add(driveway);
+for(let x=-10;x<=10;x+=5){
+  const line=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.045,5.8),extWhite);
+  line.position.set(x,-0.015,17); scene.add(line);
+}
+const baySign=createSign('AMBULANCE BAY','#b91c1c','#ffffff',5.5,1.15);
+baySign.position.set(0,2.9,21.5); scene.add(baySign);
+
+// Ambulance body, cabin, windows, wheels and emergency lights
+const ambBody=new THREE.Mesh(new THREE.BoxGeometry(4.8,1.55,2.15),extWhite);
+ambBody.position.set(-2,0.95,16.8); ambBody.castShadow=true; scene.add(ambBody);
+const ambCab=new THREE.Mesh(new THREE.BoxGeometry(1.65,1.65,2.12),extWhite);
+ambCab.position.set(0.95,1.02,16.8); ambCab.castShadow=true; scene.add(ambCab);
+const ambWindow=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.78,1.65),extGlass);
+ambWindow.position.set(1.79,1.28,16.8); scene.add(ambWindow);
+const ambStripe=new THREE.Mesh(new THREE.BoxGeometry(4.65,0.2,2.18),extRed);
+ambStripe.position.set(-2,1.08,16.8); scene.add(ambStripe);
+const ambCross=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.85,0.08),extRed);
+ambCross.position.set(-2,1.78,15.69); scene.add(ambCross);
+const ambCross2=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.12,0.08),extRed);
+ambCross2.position.set(-2,1.78,15.69); scene.add(ambCross2);
+for(const x of [-3.4,0.8]){
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(0.43,0.43,0.22,20),extDark);
+  wheel.rotation.z=Math.PI/2; wheel.position.set(x,0.48,15.72); scene.add(wheel);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.24,16),extMetal);
+  hub.rotation.z=Math.PI/2; hub.position.set(x,0.48,15.72); scene.add(hub);
+}
+const siren=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.18,0.32),extRed);
+siren.position.set(0.9,1.94,16.8); scene.add(siren);
+
+// Side parking spaces
+const parking=new THREE.Mesh(new THREE.BoxGeometry(17,0.025,13),extDark);
+parking.position.set(30,-0.05,12); scene.add(parking);
+for(let i=0;i<4;i++){
+  const x=23+i*4.3;
+  const mark=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.04,10),extWhite);
+  mark.position.set(x,-0.02,12); scene.add(mark);
+}
+
+// Landscaped garden on west and east sides
+for(const gx of [-1,1]){
+  const gardenX=gx*29;
+  const lawn=new THREE.Mesh(new THREE.BoxGeometry(15,0.08,25),grassMat);
+  lawn.position.set(gardenX,-0.02,-12); scene.add(lawn);
+  const walk=new THREE.Mesh(new THREE.BoxGeometry(2,0.06,23),pathMat);
+  walk.position.set(gardenX,-0.005,-12); scene.add(walk);
+  for(let i=0;i<3;i++){
+    const tx=gardenX+gx*(i%2?4:-4);
+    const tz=-21+i*8;
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,2.5,10),new THREE.MeshStandardMaterial({color:0x795548}));
+    trunk.position.set(tx,1.2,tz); trunk.castShadow=true; scene.add(trunk);
+    const crown=new THREE.Mesh(new THREE.SphereGeometry(1.55,12,10),new THREE.MeshStandardMaterial({color:0x2e7d32,roughness:1}));
+    crown.position.set(tx,3.1,tz); crown.castShadow=true; scene.add(crown);
+  }
+  for(let i=0;i<2;i++){
+    const benchX=gardenX+gx*2;
+    const benchZ=-8+i*9;
+    const seat=new THREE.Mesh(new THREE.BoxGeometry(2,0.14,0.65),new THREE.MeshStandardMaterial({color:0x92400e}));
+    seat.position.set(benchX,0.65,benchZ); scene.add(seat);
+    const back=new THREE.Mesh(new THREE.BoxGeometry(2,0.85,0.14),new THREE.MeshStandardMaterial({color:0x78350f}));
+    back.position.set(benchX,1.05,benchZ-0.28); scene.add(back);
+    for(const dx of [-0.75,0.75]){
+      const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.65,0.12),extMetal);
+      leg.position.set(benchX+dx,0.32,benchZ); scene.add(leg);
+    }
+  }
+}
+
+// --- Hospital Interior Ceiling Lights ---
+const ceilingFrameMat=new THREE.MeshStandardMaterial({color:0xe2e8f0,metalness:0.25,roughness:0.35});
+const ceilingGlowMat=new THREE.MeshStandardMaterial({
+  color:0xffffff,emissive:0xdbeafe,emissiveIntensity:1.1,roughness:0.25
+});
+for(let f=0;f<3;f++){
+  const fy=f*FLOOR_HEIGHT;
+  for(const x of [-10,0,10]){
+    for(const z of [-5,3]){
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.09,0.75),ceilingFrameMat);
+      frame.position.set(x,fy+FLOOR_HEIGHT-0.28,z);
+      scene.add(frame);
+      const panel=new THREE.Mesh(new THREE.BoxGeometry(1.95,0.045,0.58),ceilingGlowMat);
+      panel.position.set(x,fy+FLOOR_HEIGHT-0.21,z);
+      scene.add(panel);
+    }
+  }
+}
+// Soft ambient fill keeps the hospital interiors visible
+const indoorFill=new THREE.AmbientLight(0xeaf4ff,0.28);
+scene.add(indoorFill);
+// 4 Floors: 0=GF, 1=1F, 2=2F, 3=ROOF
+for (let f = 0; f < 4; f++) {
+  const y = f * FLOOR_HEIGHT;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(buildingW, 0.3, buildingD), f === 3 ? roofMat : floorMat);
+  slab.position.set(0, y, 0);
+  slab.receiveShadow = true;
+  scene.add(slab);
+
+  // Thick, full-height solid concrete walls on both sides
+  if (f < 3) {
+    const solidSideMat = new THREE.MeshStandardMaterial({
+      color: 0xd1d5db,
+      roughness: 0.88,
+      metalness: 0.01,
+      side: THREE.DoubleSide
+    });
+
+    for (const side of [-1, 1]) {
+      const sideWall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, FLOOR_HEIGHT, buildingD + 0.4),
+        solidSideMat
+      );
+      sideWall.position.set(side * 15.72, y + FLOOR_HEIGHT / 2, 0);
+      sideWall.castShadow = true;
+      sideWall.receiveShadow = true;
+      scene.add(sideWall);
+    }
+  }
+
+  // Subtle polished hospital floor tile joints
+  if (f < 3) {
+    const tileJointMat = new THREE.MeshBasicMaterial({color:0xcbd5e1});
+    for (let tx = -14; tx <= 14; tx += 2) {
+      const joint = new THREE.Mesh(new THREE.BoxGeometry(0.018,0.006,19.5),tileJointMat);
+      joint.position.set(tx,y+0.154,0);
+      scene.add(joint);
+    }
+    for (let tz = -8; tz <= 8; tz += 2) {
+      const joint = new THREE.Mesh(new THREE.BoxGeometry(31.5,0.006,0.018),tileJointMat);
+      joint.position.set(0,y+0.154,tz);
+      scene.add(joint);
+    }
+  }
+
+  // Corner & perimeter pillars
+  if (f < 3) {
+    for (let px = -15; px <= 15; px += 10) {
+      for (let pz of [-9.5, 9.5]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, FLOOR_HEIGHT, 0.6), pillarMat);
+        pillar.position.set(px, y + FLOOR_HEIGHT / 2, pz);
+        pillar.castShadow = true;
+        scene.add(pillar);
+      }
+    }
+    // Back glass facade
+    const backGlass = new THREE.Mesh(new THREE.BoxGeometry(buildingW - 1, FLOOR_HEIGHT - 0.5, 0.15), glassMat);
+    backGlass.position.set(0, y + FLOOR_HEIGHT / 2, -9.8);
+    scene.add(backGlass);
+
+    // Aluminium mullions on rear glass facade
+    for (let fx = -14; fx <= 14; fx += 4) {
+      const mullion = new THREE.Mesh(
+        new THREE.BoxGeometry(0.075, FLOOR_HEIGHT - 0.5, 0.22),
+        facadeFrameMat
+      );
+      mullion.position.set(fx, y + FLOOR_HEIGHT / 2, -9.8);
+      mullion.castShadow = true;
+      scene.add(mullion);
+    }
+    for (const fy of [y + 0.38, y + FLOOR_HEIGHT - 0.38]) {
+      const crossbar = new THREE.Mesh(
+        new THREE.BoxGeometry(buildingW - 1, 0.075, 0.22),
+        facadeFrameMat
+      );
+      crossbar.position.set(0, fy, -9.8);
+      scene.add(crossbar);
+    }
+
+    // Low front parapet for clear viewing
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(buildingW, 0.85, 0.2), glassMat);
+    rail.position.set(0, y + 0.45, 9.8);
+    scene.add(rail);
+
+    // Front glass railing aluminium top cap and supports
+    const topCap = new THREE.Mesh(
+      new THREE.BoxGeometry(buildingW, 0.09, 0.24),
+      facadeFrameMat
+    );
+    topCap.position.set(0, y + 0.88, 9.8);
+    scene.add(topCap);
+
+    for (let fx = -14; fx <= 14; fx += 4) {
+      const support = new THREE.Mesh(
+        new THREE.BoxGeometry(0.075, 0.85, 0.24),
+        facadeFrameMat
+      );
+      support.position.set(fx, y + 0.45, 9.8);
+      scene.add(support);
+    }
+  } else {
+    // Rooftop parapet & helipad
+    const hPad = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 0.08, 32), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    hPad.position.set(0, y + 0.2, 0);
+    scene.add(hPad);
+    const hSign = createSign('H', '#334155', '#facc15', 3.2, 3.2);
+    hSign.rotation.x = -Math.PI / 2;
+    hSign.position.set(0, y + 0.26, 0);
+    scene.add(hSign);
+  }
+
+  // Elevator shaft & animated doors
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(2.6, FLOOR_HEIGHT, 2.2), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+  shaft.position.set(-12.5, y + FLOOR_HEIGHT / 2, -6.5);
+  scene.add(shaft);
+  const eDoorL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.6, 0.15), doorMat);
+  const eDoorR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.6, 0.15), doorMat);
+  eDoorL.position.set(-13.05, y + 1.4, -5.35);
+  eDoorR.position.set(-11.95, y + 1.4, -5.35);
+  scene.add(eDoorL, eDoorR);
+  elevatorDoors.push({ L: eDoorL, R: eDoorR, baseX: -12.5, phase: f * 1.4 });
+
+  // Staircase on right side
+  const stair = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 6), woodMat);
+  stair.position.set(12.5, y + FLOOR_HEIGHT / 2, -4);
+  stair.rotation.x = 0.52;
+  if (f < 3) scene.add(stair);
+}
+
+// Floor Signboards & Room Furniture
+// GF: Emergency, Reception, Waiting Area, Pharmacy
+const gfSigns = [
+  ['EMERGENCY ENTRANCE', '#dc2626', 0, 3.6, 9.9],
+  ['RECEPTION & WAITING', '#0369a1', -5, 3.1, -8.5],
+  ['PHARMACY', '#059669', 7, 3.1, -8.5]
+];
+gfSigns.forEach(([txt, col, x, y, z]) => {
+  const s = createSign(txt, col);
+  s.position.set(x, y, z);
+  scene.add(s);
+});
+// Reception Desk
+const desk = new THREE.Mesh(new THREE.BoxGeometry(6, 1.1, 1.6), woodMat);
+desk.position.set(-4, 0.7, -4);
+scene.add(desk);
+// Waiting Chairs
+for (let i = 0; i < 4; i++) {
+  const chair = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.9), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+  chair.position.set(-4 + i * 2.2, 0.45, 3);
+  scene.add(chair);
+}
+// Automatic Entrance Doors on GF
+const autoL = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 0.2), doorMat);
+const autoR = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 0.2), doorMat);
+autoL.position.set(-1.1, 1.55, 9.7);
+autoR.position.set(1.1, 1.55, 9.7);
+scene.add(autoL, autoR);
+animatedDoors.push({ L: autoL, R: autoR });
+
+
+// --- Realistic Ground Floor Reception Equipment ---
+const metalMat = new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.72,roughness:0.28});
+const screenMat = new THREE.MeshStandardMaterial({color:0x172554,emissive:0x2563eb,emissiveIntensity:0.35,roughness:0.2});
+const blackMat = new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.35});
+const whiteMat = new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.4});
+
+// Reception computer monitor
+const monitor = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.88,0.12),blackMat);
+monitor.position.set(-4,1.78,-4.15); scene.add(monitor);
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.17,0.68),screenMat);
+screen.position.set(-4,1.79,-4.078); scene.add(screen);
+const stand = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.32,0.16),metalMat);
+stand.position.set(-4,1.22,-4.15); scene.add(stand);
+const base = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.06,0.3),metalMat);
+base.position.set(-4,1.08,-4.15); scene.add(base);
+
+// Keyboard and mouse
+const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.85,0.045,0.28),blackMat);
+keyboard.position.set(-4,1.27,-3.25); scene.add(keyboard);
+const mouse = new THREE.Mesh(new THREE.BoxGeometry(0.13,0.07,0.2),blackMat);
+mouse.position.set(-3.35,1.29,-3.25); scene.add(mouse);
+
+// Registration files and desk accessories
+for(let i=0;i<3;i++){
+  const file = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.09,0.72),
+    new THREE.MeshStandardMaterial({color:[0x2563eb,0xdc2626,0xfacc15][i]}));
+  file.position.set(-6+i*0.65,1.28,-3.65); scene.add(file);
+}
+const deskLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,0.06,16),metalMat);
+deskLampBase.position.set(-6.2,1.28,-4.2); scene.add(deskLampBase);
+const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.48,10),metalMat);
+lampStem.position.set(-6.2,1.52,-4.2); scene.add(lampStem);
+const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.24,0.28,16),whiteMat);
+lampShade.position.set(-6.2,1.83,-4.2); scene.add(lampShade);
+
+// Waiting chair cushions and backrests
+for(let i=0;i<4;i++){
+  const x=-4+i*2.2;
+  const cushion=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.16,0.78),
+    new THREE.MeshStandardMaterial({color:0x0e7490,roughness:0.8}));
+  cushion.position.set(x,0.79,3); scene.add(cushion);
+  const back=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.85,0.16),
+    new THREE.MeshStandardMaterial({color:0x0369a1,roughness:0.75}));
+  back.position.set(x,1.23,3.38); scene.add(back);
+  for(const dx of [-0.48,0.48]){
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.42,0.07),metalMat);
+    leg.position.set(x+dx,0.24,3); scene.add(leg);
+  }
+}
+
+// Reception indoor potted plant
+const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.22,0.55,16),
+  new THREE.MeshStandardMaterial({color:0x9a3412}));
+pot.position.set(-8,0.28,-3); scene.add(pot);
+for(let i=0;i<7;i++){
+  const leaf=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),
+    new THREE.MeshStandardMaterial({color:0x16a34a,roughness:0.85}));
+  const a=i*Math.PI*2/7;
+  leaf.scale.set(0.65,1.5,0.55);
+  leaf.position.set(-8+Math.cos(a)*0.23,0.85+Math.sin(i*2)*0.12,-3+Math.sin(a)*0.23);
+  scene.add(leaf);
+}
+
+// 1F: Patient Rooms & Laboratory
+const s1a = createSign('PATIENT WARDS', '#0369a1'); s1a.position.set(-5, FLOOR_HEIGHT + 3.1, -8.5); scene.add(s1a);
+const s1b = createSign('LABORATORY', '#7c3aed'); s1b.position.set(7, FLOOR_HEIGHT + 3.1, -8.5); scene.add(s1b);
+for (let bx of [-8, -3, 2, 7]) {
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.7, 1.3), bedMat);
+  bed.position.set(bx, FLOOR_HEIGHT + 0.5, -5.5);
+  bed.castShadow = true;
+  scene.add(bed);
+}
+
+
+// --- Realistic Patient Ward Beds & Medical Equipment ---
+const mattressMat = new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.92});
+const pillowMat = new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.95});
+const railMat = new THREE.MeshStandardMaterial({color:0xcbd5e1,metalness:0.65,roughness:0.3});
+const ivBagMat = new THREE.MeshStandardMaterial({color:0xbae6fd,transparent:true,opacity:0.72});
+for(const bx of [-8,-3,2,7]){
+  const by=FLOOR_HEIGHT+0.91;
+  // Mattress and folded bedsheet
+  const mattress=new THREE.Mesh(new THREE.BoxGeometry(2.18,0.18,1.16),mattressMat);
+  mattress.position.set(bx,by,-5.5); scene.add(mattress);
+  const sheet=new THREE.Mesh(new THREE.BoxGeometry(2.12,0.035,0.72),
+    new THREE.MeshStandardMaterial({color:0xdbeafe,roughness:0.95}));
+  sheet.position.set(bx,by+0.105,-5.63); scene.add(sheet);
+  // Pillow
+  const pillow=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.13,0.48),pillowMat);
+  pillow.position.set(bx,by+0.16,-5.92); scene.add(pillow);
+  // Metal side rails
+  for(const side of [-1,1]){
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.07,0.07),railMat);
+    rail.position.set(bx,by+0.34,-5.5+side*0.59); scene.add(rail);
+    for(const px of [-0.85,0,0.85]){
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.32,8),railMat);
+      post.position.set(bx+px,by+0.18,-5.5+side*0.59); scene.add(post);
+    }
+  }
+  // IV drip stand
+  const stand=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,2.15,10),railMat);
+  stand.position.set(bx+1.48,by+1.05,-5.35); scene.add(stand);
+  const hook=new THREE.Mesh(new THREE.BoxGeometry(0.52,0.045,0.045),railMat);
+  hook.position.set(bx+1.48,by+2.12,-5.35); scene.add(hook);
+  const bag=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.42,0.13),ivBagMat);
+  bag.position.set(bx+1.48,by+1.82,-5.35); scene.add(bag);
+  const tube=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.48,6),
+    new THREE.MeshStandardMaterial({color:0xfef3c7}));
+  tube.position.set(bx+1.48,by+1.43,-5.35); scene.add(tube);
+  // Bed wheels
+  for(const dx of [-0.88,0.88]){
+    for(const dz of [-0.43,0.43]){
+      const wheel=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.085,0.07,12),blackMat);
+      wheel.rotation.z=Math.PI/2;
+      wheel.position.set(bx+dx,by-0.57,-5.5+dz); scene.add(wheel);
+    }
+  }
+}
+// 2F: ICU & Operation Theatre
+const s2a = createSign('INTENSIVE CARE (ICU)', '#be123c'); s2a.position.set(-5, FLOOR_HEIGHT * 2 + 3.1, -8.5); scene.add(s2a);
+const s2b = createSign('OPERATION THEATRE', '#0f766e'); s2b.position.set(7, FLOOR_HEIGHT * 2 + 3.1, -8.5); scene.add(s2b);
+for (let bx of [-7, 5]) {
+  const otBed = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 1.4), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+  otBed.position.set(bx, FLOOR_HEIGHT * 2 + 0.55, -2);
+  scene.add(otBed);
+}
+
+
+// --- Realistic ICU & Operation Theatre Equipment ---
+const icuMetal=new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.72,roughness:0.28});
+const monitorBlack=new THREE.MeshStandardMaterial({color:0x111827,roughness:0.3});
+const monitorGlow=new THREE.MeshStandardMaterial({color:0x052e24,emissive:0x064e3b,emissiveIntensity:0.7});
+const oxygenMat=new THREE.MeshStandardMaterial({color:0x0e7490,metalness:0.55,roughness:0.35});
+const screenGreen=new THREE.MeshBasicMaterial({color:0x4ade80});
+const floor2=FLOOR_HEIGHT*2;
+
+// ICU: two bedside patient monitors
+for(const bx of [-10,-3]){
+  const screenBox=new THREE.Mesh(new THREE.BoxGeometry(1.15,0.9,0.16),monitorBlack);
+  screenBox.position.set(bx,floor2+2.05,-4.1); scene.add(screenBox);
+  const display=new THREE.Mesh(new THREE.PlaneGeometry(0.96,0.68),monitorGlow);
+  display.position.set(bx,floor2+2.05,-4.008); scene.add(display);
+  // ECG heartbeat trace
+  const points=[
+    new THREE.Vector3(bx-0.42,floor2+2.05,-3.99),
+    new THREE.Vector3(bx-0.22,floor2+2.05,-3.99),
+    new THREE.Vector3(bx-0.12,floor2+2.19,-3.99),
+    new THREE.Vector3(bx-0.02,floor2+1.85,-3.99),
+    new THREE.Vector3(bx+0.10,floor2+2.12,-3.99),
+    new THREE.Vector3(bx+0.20,floor2+2.05,-3.99),
+    new THREE.Vector3(bx+0.42,floor2+2.05,-3.99)
+  ];
+  const ecg=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),screenGreen);
+  scene.add(ecg);
+  // Monitor stand
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,1.1,8),icuMetal);
+  pole.position.set(bx,floor2+0.95,-4.1); scene.add(pole);
+  const base=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.08,0.48),icuMetal);
+  base.position.set(bx,floor2+0.35,-4.1); scene.add(base);
+}
+
+// Oxygen cylinders with valves and gauges
+for(const bx of [-11,-9,3,5]){
+  const tank=new THREE.Mesh(new THREE.CylinderGeometry(0.23,0.23,1.35,16),oxygenMat);
+  tank.position.set(bx,floor2+0.85,-2.4); scene.add(tank);
+  const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.2,12),icuMetal);
+  neck.position.set(bx,floor2+1.62,-2.4); scene.add(neck);
+  const valve=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.12,0.12),0x94a3b8);
+  valve.position.set(bx,floor2+1.76,-2.4); scene.add(valve);
+  const gauge=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,0.06,16),whiteMat);
+  gauge.rotation.x=Math.PI/2;
+  gauge.position.set(bx+0.15,floor2+1.48,-2.25); scene.add(gauge);
+}
+
+// OT: overhead surgical lamp above each operating bed
+for(const bx of [-7,5]){
+  const ceilingArm=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.1,0.12),icuMetal);
+  ceilingArm.position.set(bx,floor2+3.25,-2); scene.add(ceilingArm);
+  const lampArm=new THREE.Mesh(new THREE.BoxGeometry(1.15,0.1,0.1),icuMetal);
+  lampArm.position.set(bx,floor2+2.72,-2); scene.add(lampArm);
+  const lamp=new THREE.Mesh(new THREE.CylinderGeometry(0.58,0.48,0.18,24),
+    new THREE.MeshStandardMaterial({color:0xf8fafc,emissive:0xe0f2fe,emissiveIntensity:0.28}));
+  lamp.position.set(bx,floor2+2.55,-2); scene.add(lamp);
+  for(let i=0;i<6;i++){
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.055,8,8),
+      new THREE.MeshBasicMaterial({color:0xfef9c3}));
+    const a=i*Math.PI/3;
+    bulb.position.set(bx+Math.cos(a)*0.34,floor2+2.44,-2+Math.sin(a)*0.34);
+    scene.add(bulb);
+  }
+}
+
+// Stainless steel surgical instrument trolley
+const trolleyTop=new THREE.Mesh(new THREE.BoxGeometry(1.35,0.1,0.75),icuMetal);
+trolleyTop.position.set(8,floor2+1.15,-2); scene.add(trolleyTop);
+for(const dx of [-0.55,0.55]){
+  for(const dz of [-0.27,0.27]){
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,1.05,8),icuMetal);
+    leg.position.set(8+dx,floor2+0.62,-2+dz); scene.add(leg);
+  }
+}
+for(let i=0;i<4;i++){
+  const tool=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.42,8),icuMetal);
+  tool.position.set(7.65+i*0.22,floor2+1.4,-2); scene.add(tool);
+}
+// Rooftop Sign
+const sRoof = createSign('ROOFTOP HELIPAD', '#334155', '#facc15');
+sRoof.position.set(0, FLOOR_HEIGHT * 3 + 3.2, -8);
+scene.add(sRoof);
+
+// --- Characters (68 Unique NPCs) ---
+const npcs = [];
+const skinTones = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
+const roleColors = {
+  doctor: 0xffffff,
+  nurse: 0x38bdf8,
+  patient: 0xa7f3d0,
+  visitor: [0xf97316, 0x8b5cf6, 0xec4899, 0x14b8a6, 0xeab308],
+  guard: 0x1e3a8a
+};
+const hairColors = [0x1a1a1a, 0x3d2b1f, 0x5c4033, 0x8d6e63, 0x222222];
+
+function createNPC(index, targetId = -1) {
+  const group = new THREE.Group();
+  const roles = ['doctor', 'nurse', 'patient', 'visitor', 'guard'];
+  const role = roles[index % roles.length];
+  let bodyColor = roleColors[role];
+  if (Array.isArray(bodyColor)) bodyColor = bodyColor[index % bodyColor.length];
+
+  const scale = 0.88 + Math.random() * 0.24;
+  const skin = skinTones[index % skinTones.length];
+  const hair = hairColors[index % hairColors.length];
+
+  // Torso
+  const torso = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.78, 0.32),
+    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.65 })
+  );
+  torso.position.y = 1.05;
+  torso.castShadow = true;
+  group.add(torso);
+
+  // Head
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 12, 12),
+    new THREE.MeshStandardMaterial({ color: skin, roughness: 0.7 })
+  );
+  head.position.y = 1.68;
+  head.castShadow = true;
+  group.add(head);
+
+  // Hair
+  const hairMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    new THREE.MeshStandardMaterial({ color: hair })
+  );
+  hairMesh.position.y = 1.7;
+  group.add(hairMesh);
+
+  // Legs
+  const legMat = new THREE.MeshStandardMaterial({ color: role === 'doctor' ? 0x334155 : 0x1e293b });
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.2), legMat);
+  const legR = legL.clone();
+  legL.position.set(-0.14, 0.35, 0);
+  legR.position.set(0.14, 0.35, 0);
+  group.add(legL, legR);
+
+  // Target Object (if one of the 3 targets)
+  if (targetId !== -1) {
+    const objColors = [0xef4444, 0xfacc15, 0x3b82f6];
+    const objGeo = targetId === 2 ? new THREE.CylinderGeometry(0.14, 0.14, 0.5, 10) : new THREE.BoxGeometry(0.42, 0.34, 0.16);
+    const carryObj = new THREE.Mesh(
+      objGeo,
+      new THREE.MeshStandardMaterial({ color: objColors[targetId], emissive: objColors[targetId], emissiveIntensity: 0.25, roughness: 0.3 })
+    );
+    carryObj.position.set(0.38, 1.0, 0.22);
+    group.add(carryObj);
+  }
+
+  group.scale.setScalar(scale);
+
+  // Assign floor (spread targets across different floors)
+  const floor = targetId === 0 ? 0 : targetId === 1 ? 1 : targetId === 2 ? 2 : (index % 4);
+  const x = (Math.random() - 0.5) * 24;
+  const z = (Math.random() - 0.5) * 14;
+  group.position.set(x, floor * FLOOR_HEIGHT + 0.15, z);
+
+  // Attach metadata for raycasting
+  group.traverse(child => {
+    if (child.isMesh) child.userData.npcIndex = index;
+  });
+
+  scene.add(group);
+  return {
+    group, legL, legR, floor, targetId, eliminated: false,
+    speed: 1.1 + Math.random() * 1.1,
+    dir: new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(),
+    walkPhase: Math.random() * Math.PI * 2,
+    panicTimer: 0
+  };
+}
+
+// Spawn 68 characters; indices 5, 25, 48 are the 3 targets
+const targetIndices = { 5: 0, 25: 1, 48: 2 };
+for (let i = 0; i < 68; i++) {
+  const tId = targetIndices[i] !== undefined ? targetIndices[i] : -1;
+  npcs.push(createNPC(i, tId));
+}
+
+// --- Camera Controls (Touch + Mouse) ---
+let camAngle = 0.55;
+let camPitch = 0.38;
+let camDist = 26;
+let targetY = currentFloor * FLOOR_HEIGHT + 1.8;
+let currentY = targetY;
+
+function updateCamera() {
+  currentY += (targetY - currentY) * 0.1;
+  const shakeX = shakeTime > 0 ? (Math.random() - 0.5) * 0.45 : 0;
+  const shakeY = shakeTime > 0 ? (Math.random() - 0.5) * 0.45 : 0;
+  const cx = Math.sin(camAngle) * Math.cos(camPitch) * camDist + shakeX;
+  const cy = Math.sin(camPitch) * camDist + currentY + shakeY;
+  const cz = Math.cos(camAngle) * Math.cos(camPitch) * camDist;
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(0, currentY, 0);
+}
+
+// Input tracking
+let isDragging = false, lastX = 0, lastY = 0, lastPinch = 0;
+canvas.addEventListener('pointerdown', e => {
+  isDragging = true; lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointermove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  camAngle -= dx * 0.006;
+  camPitch = Math.max(0.12, Math.min(1.15, camPitch + dy * 0.005));
+  lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointerup', () => isDragging = false);
+
+canvas.addEventListener('wheel', e => {
+  camDist = Math.max(10, Math.min(48, camDist + e.deltaY * 0.02));
+}, { passive: true });
+
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) {
+    lastPinch = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length === 2) {
+    const dist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    camDist = Math.max(10, Math.min(48, camDist - (dist - lastPinch) * 0.08));
+    lastPinch = dist;
+  }
+}, { passive: true });
+
+// Floor selector buttons
+document.querySelectorAll('.floor-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.floor-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFloor = parseInt(btn.dataset.floor, 10);
+    targetY = currentFloor * FLOOR_HEIGHT + 1.8;
+  });
+});
+
+// --- Raycasting & Shooting ---
+const raycaster = new THREE.Raycaster();
+const crosshairEl = document.getElementById('crosshair');
+const toastEl = document.getElementById('toast');
+
+function showToast(msg, type) {
+  toastEl.textContent = msg;
+  toastEl.className = `show ${type}`;
+  setTimeout(() => toastEl.classList.remove('show'), 1500);
+}
+
+function getAimedNPC() {
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  const hits = raycaster.intersectObjects(scene.children, true);
+  for (const h of hits) {
+    if (h.object.userData.npcIndex !== undefined) {
+      const npc = npcs[h.object.userData.npcIndex];
+      if (!npc.eliminated) return npc;
+    }
+  }
+  return null;
+}
+
+document.getElementById('shootBtn').addEventListener('click', () => {
+  if (!gameActive) return;
+  playShotSound();
+  shakeTime = 0.25;
+
+  const aimed = getAimedNPC();
+  // Trigger panic for nearby characters
+  if (aimed) {
+    const pos = aimed.group.position;
+    npcs.forEach(n => {
+      if (!n.eliminated && n.floor === aimed.floor && n.group.position.distanceTo(pos) < 10) {
+        n.panicTimer = 3.5;
+        n.dir.copy(n.group.position).sub(pos).setY(0).normalize();
+        if (n.dir.lengthSq() < 0.01) n.dir.set(1, 0, 0);
+      }
+    });
+
+    if (aimed.targetId !== -1) {
+      aimed.eliminated = true;
+      aimed.group.visible = false;
+      targetsFound++;
+      document.getElementById(`clue-${aimed.targetId}`).classList.add('done');
+      playBeep(880, 0.25);
+      showToast('TARGET CONFIRMED!', 'good');
+      if (targetsFound >= 3) endGame(true);
+    } else {
+      hearts--;
+      updateHearts();
+      playBeep(160, 0.3, 'sawtooth');
+      showToast('INNOCENT! -1 HEART', 'bad');
+      if (hearts <= 0) endGame(false);
+    }
+  } else {
+    showToast('MISSED!', 'bad');
+  }
+});
+
+function updateHearts() {
+  document.getElementById('heartsDisplay').textContent = '❤️'.repeat(Math.max(0, hearts)) + '🖤'.repeat(Math.max(0, 3 - hearts));
+}
+
+function updateTimer() {
+  const m = Math.floor(timeLeft / 60);
+  const s = timeLeft % 60;
+  const el = document.getElementById('timerDisplay');
+  el.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  el.classList.toggle('danger', timeLeft <= 30);
+}
+
+function startGame() {
+  hearts = 3; timeLeft = 300; targetsFound = 0; gameActive = true;
+  updateHearts(); updateTimer();
+  document.querySelectorAll('.clue-item').forEach(c => c.classList.remove('done'));
+  npcs.forEach(n => { n.eliminated = false; n.group.visible = true; n.panicTimer = 0; });
+  document.getElementById('overlay').classList.add('hidden');
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    if (!gameActive) return;
+    timeLeft--;
+    updateTimer();
+    if (timeLeft <= 0) endGame(false);
+  }, 1000);
+}
+
+function endGame(won) {
+  gameActive = false;
+  clearInterval(timerInterval);
+  document.getElementById('overlayTitle').textContent = won ? 'MISSION COMPLETE' : 'GAME OVER';
+  document.getElementById('overlayTitle').style.color = won ? '#4ade80' : '#f87171';
+  document.getElementById('overlaySub').textContent = won ? 'All 3 targets neutralized!' : 'You failed the mission.';
+  document.getElementById('overlayDesc').textContent = `Targets found: ${targetsFound}/3 • Time remaining: ${document.getElementById('timerDisplay').textContent}`;
+  document.getElementById('startBtn').textContent = 'PLAY AGAIN';
+  document.getElementById('overlay').classList.remove('hidden');
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+
+// --- Resize ---
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- Main Loop ---
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  if (shakeTime > 0) shakeTime -= dt;
+
+  // Animate automatic entrance doors & elevator doors
+  const doorOpen = (Math.sin(t * 0.9) * 0.5 + 0.5) * 1.4;
+  animatedDoors.forEach(d => {
+    d.L.position.x = -1.1 - doorOpen;
+    d.R.position.x = 1.1 + doorOpen;
+  });
+  elevatorDoors.forEach(ed => {
+    const o = Math.max(0, Math.sin(t * 0.7 + ed.phase)) * 0.85;
+    ed.L.position.x = ed.baseX - 0.55 - o;
+    ed.R.position.x = ed.baseX + 0.55 + o;
+  });
+
+  // Update NPCs
+  npcs.forEach(n => {
+    if (n.eliminated) return;
+    const spd = n.panicTimer > 0 ? n.speed * 3.1 : n.speed;
+    if (n.panicTimer > 0) n.panicTimer -= dt;
+
+    n.group.position.x += n.dir.x * spd * dt;
+    n.group.position.z += n.dir.z * spd * dt;
+
+    if (Math.abs(n.group.position.x) > 13.5) { n.dir.x *= -1; n.group.position.x = Math.sign(n.group.position.x) * 13.5; }
+    if (Math.abs(n.group.position.z) > 7.5) { n.dir.z *= -1; n.group.position.z = Math.sign(n.group.position.z) * 7.5; }
+
+    n.group.rotation.y = Math.atan2(n.dir.x, n.dir.z);
+    n.walkPhase += spd * dt * 6;
+    n.legL.rotation.x = Math.sin(n.walkPhase) * 0.45;
+    n.legR.rotation.x = -Math.sin(n.walkPhase) * 0.45;
+  });
+
+  // Crosshair lock indicator
+  if (gameActive) {
+    crosshairEl.classList.toggle('locked', getAimedNPC() !== null);
+  }
+
+  updateCamera();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

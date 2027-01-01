@@ -1,0 +1,288 @@
+import * as THREE from 'three';
+import './style.css';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x829bad);
+scene.fog = new THREE.Fog(0x829bad, 60, 150);
+
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(0, 10, 38);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x53616c, 2));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+sun.position.set(-20, 40, 20);
+scene.add(sun);
+
+function mat(color) {
+  return new THREE.MeshStandardMaterial({color, roughness:0.8});
+}
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(160,160),
+  mat(0x53634d)
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(18,130),
+  mat(0x30343a)
+);
+road.rotation.x = -Math.PI/2;
+road.position.y = 0.03;
+scene.add(road);
+
+
+const buildingColors = [
+  0xb69b83,0x8799a8,0xb5a28e,0x8b9990,0xaaa0a0,
+  0x818b9d,0xb18d78,0x879c9b,0xa69a80,0x85838b
+];
+
+const people = [];
+const shirtColors = [
+  0xc94b48,0x3978b8,0xd9ad48,
+  0x439a70,0x8655a5,0xe2ddd0
+];
+
+function makePerson(index, x, y, z) {
+  const group = new THREE.Group();
+
+  const shirt = mat(shirtColors[index % shirtColors.length]);
+  const skin = mat(0xd5a27d);
+  const pants = mat(0x343d50);
+
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(.28,.34,.85,10), shirt
+  );
+  body.position.y = .98;
+  group.add(body);
+
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(.24,12,10), skin
+  );
+  head.position.y = 1.58;
+  group.add(head);
+
+  const leftArm = new THREE.Mesh(
+    new THREE.CylinderGeometry(.09,.11,.65,8), shirt
+  );
+  leftArm.position.set(-.36,.99,0);
+  leftArm.rotation.z = -.12;
+  group.add(leftArm);
+
+  const rightArm = leftArm.clone();
+  rightArm.position.x = .36;
+  rightArm.rotation.z = .12;
+  group.add(rightArm);
+
+  for (const side of [-1,1]) {
+    const leg = new THREE.Mesh(
+      new THREE.CylinderGeometry(.105,.12,.65,8), pants
+    );
+    leg.position.set(side*.14,.34,0);
+    group.add(leg);
+  }
+
+  group.position.set(x,y,z);
+  scene.add(group);
+
+  people.push({
+    group,
+    phase: Math.random()*6.28,
+    baseY: y
+  });
+}
+
+let personIndex = 0;
+
+for (let i=0; i<10; i++) {
+  const side = i%2===0 ? -1 : 1;
+  const row = Math.floor(i/2);
+  const x = side*(15 + (i%3)*1.2);
+  const z = -32 + row*16;
+  const h = 15 + (i%3)*1.5;
+  const w = 9;
+  const depth = 9;
+
+  const building = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,depth),
+    mat(buildingColors[i])
+  );
+  building.position.set(x,h/2,z);
+  building.castShadow = true;
+  building.receiveShadow = true;
+  scene.add(building);
+
+  // Roof
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(w+.5,.35,depth+.5),
+    mat(0x454c57)
+  );
+  roof.position.set(x,h+.17,z);
+  scene.add(roof);
+
+  // Front windows and balconies
+  for (let floor=0; floor<3; floor++) {
+    const level = 3 + floor*3.4;
+
+    for (let col=0; col<3; col++) {
+      const offset = (col-1)*2.7;
+
+      const windowMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.25,1.65),
+        new THREE.MeshStandardMaterial({
+          color:0x91c7d8,
+          emissive:0x193b49,
+          roughness:.3
+        })
+      );
+      windowMesh.position.set(x+offset,level+1,z+depth/2+.025);
+      scene.add(windowMesh);
+
+      if (col !== 1) {
+        const balcony = new THREE.Mesh(
+          new THREE.BoxGeometry(2.25,.18,1.05),
+          mat(0x777b80)
+        );
+        balcony.position.set(x+offset,level-.05,z+depth/2+.55);
+        scene.add(balcony);
+
+        const rail = new THREE.Mesh(
+          new THREE.BoxGeometry(2.2,.65,.09),
+          new THREE.MeshStandardMaterial({
+            color:0xc3c8ca,
+            transparent:true,
+            opacity:.75
+          })
+        );
+        rail.position.set(x+offset,level+.28,z+depth/2+1.03);
+        scene.add(rail);
+
+        makePerson(
+          personIndex++,
+          x+offset,
+          level,
+          z+depth/2+.65
+        );
+      }
+    }
+  }
+
+  // Side windows
+  for (let floor=0; floor<4; floor++) {
+    for (let col=0; col<2; col++) {
+      const win = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1,1.4),
+        mat(0x75a9bf)
+      );
+      win.position.set(
+        x+w/2+.015,
+        2.5+floor*3.1,
+        z+(col-.5)*3
+      );
+      win.rotation.y = Math.PI/2;
+      scene.add(win);
+    }
+  }
+}
+
+// 60 people: 6 on each building
+// Three additional people on each building's balconies
+// Remaining people are distributed around the city.
+for (let i=0; i<30; i++) {
+  makePerson(
+    personIndex++,
+    (Math.random()-.5)*11,
+    0,
+    -43+Math.random()*86
+  );
+}
+const hud=document.createElement('div');
+hud.id='hud';
+hud.innerHTML=`
+  <h2>FIND 3 TARGETS</h2>
+  <p>OBSERVATION MISSION</p>
+  <div id="timer">03:00</div>
+  <div id="count">TARGETS: 0 / 3</div>
+  <div id="zoom">
+    <button id="minus">−</button>
+    <button id="plus">+</button>
+  </div>
+`;
+document.body.appendChild(hud);
+
+const scope=document.createElement('div');
+scope.id='scope';
+scope.innerHTML=`
+  <div class="scope-ring">
+    <div class="cross-h"></div>
+    <div class="cross-v"></div>
+    <div class="scope-dot"></div>
+  </div>
+`;
+document.body.appendChild(scope);
+
+let zoom=1;
+document.getElementById('plus').onclick=()=>{
+  zoom=Math.min(zoom+.25,3);
+  camera.zoom=zoom;
+  camera.updateProjectionMatrix();
+};
+document.getElementById('minus').onclick=()=>{
+  zoom=Math.max(zoom-.25,1);
+  camera.zoom=zoom;
+  camera.updateProjectionMatrix();
+};
+
+let seconds=180;
+setInterval(()=>{
+  if(seconds<=0)return;
+  seconds--;
+  document.getElementById('timer').textContent=
+    String(Math.floor(seconds/60)).padStart(2,'0')+':'+
+    String(seconds%60).padStart(2,'0');
+},1000);
+
+let dragging=false,lastX=0,lastY=0;
+
+renderer.domElement.addEventListener('pointerdown',e=>{
+  dragging=true;
+  lastX=e.clientX;
+  lastY=e.clientY;
+});
+
+window.addEventListener('pointerup',()=>dragging=false);
+
+window.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  camera.rotation.order='YXZ';
+  camera.rotation.y-=(e.clientX-lastX)*.003;
+  camera.rotation.x-=(e.clientY-lastY)*.003;
+  camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x,-.8,.8);
+  lastX=e.clientX;
+  lastY=e.clientY;
+});
+
+function animate(t){
+  requestAnimationFrame(animate);
+  people.forEach(p=>{
+    p.group.position.x+=Math.sin(t*.0005+p.phase)*.00002;
+    p.group.position.y=p.baseY+Math.sin(t*.003+p.phase)*.035;
+    p.group.rotation.y=Math.sin(t*.001+p.phase)*.08;
+  });
+  renderer.render(scene,camera);
+}
+animate(0);
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});

@@ -1,0 +1,487 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import './style.css';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x829bad);
+scene.fog = new THREE.Fog(0x829bad, 60, 150);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 250);
+camera.position.set(0, 22, 70);
+camera.lookAt(0, 8, 0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x53616c, 2));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+sun.position.set(-20, 40, 20);
+scene.add(sun);
+
+const oldCity = new THREE.Group();
+oldCity.name = 'Old_City_Backup';
+scene.add(oldCity);
+
+function mat(color) {
+  return new THREE.MeshStandardMaterial({color, roughness:0.8});
+}
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(160,160),
+  mat(0x53634d)
+);
+ground.rotation.x = -Math.PI/2;
+oldCity.add(ground);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(18,130),
+  mat(0x30343a)
+);
+road.rotation.x = -Math.PI/2;
+road.position.y = 0.03;
+oldCity.add(road);
+
+
+const buildingColors = [
+  0xb69b83,0x8799a8,0xb5a28e,0x8b9990,0xaaa0a0,
+  0x818b9d,0xb18d78,0x879c9b,0xa69a80,0x85838b
+];
+
+const people = [];
+const npcMixers = [];
+const shirtColors = [
+  0xc94b48,0x3978b8,0xd9ad48,
+  0x439a70,0x8655a5,0xe2ddd0
+];
+
+function makePerson(index, x, y, z) {
+  const group = new THREE.Group();
+  const shirt = mat(shirtColors[index % shirtColors.length]);
+  const skin = mat(0xd5a27d);
+  const pants = mat(0x343d50);
+
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(.28,.34,.85,10), shirt
+  );
+  body.position.y = .98;
+  group.add(body);
+
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(.24,12,10), skin
+  );
+  head.position.y = 1.58;
+  group.add(head);
+
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * .36, 1.28, 0);
+    const arm = new THREE.Mesh(
+      new THREE.CylinderGeometry(.09,.11,.65,8), shirt
+    );
+    arm.position.y = -.29;
+    pivot.add(arm);
+    group.add(pivot);
+    arms.push(pivot);
+  }
+
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * .14, .66, 0);
+    const leg = new THREE.Mesh(
+      new THREE.CylinderGeometry(.105,.12,.65,8), pants
+    );
+    leg.position.y = -.32;
+    pivot.add(leg);
+    group.add(pivot);
+    legs.push(pivot);
+  }
+
+  group.position.set(x,y,z);
+  group.traverse(obj => {
+    if (obj.isMesh) obj.userData.targetGroup = group;
+  });
+  scene.add(group);
+
+  people.push({
+    group, phase: Math.random()*6.28, baseY: y,
+    legs, arms,
+    walking: y === 0,
+    startX: x, startZ: z,
+    direction: Math.random() < .5 ? -1 : 1,
+    distance: 0,
+    limit: 5 + Math.random()*5,
+    speed: .006 + Math.random()*.004
+  });
+}
+let personIndex = 0;
+
+for (let i=0; i<10; i++) {
+  const side = i%2===0 ? -1 : 1;
+  const row = Math.floor(i/2);
+  const x = side*(15 + (i%3)*1.2);
+  const z = -32 + row*16;
+  const h = 15 + (i%3)*1.5;
+  const w = 9;
+  const depth = 9;
+
+  const building = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,depth),
+    mat(buildingColors[i])
+  );
+  building.position.set(x,h/2,z);
+  building.castShadow = true;
+  building.receiveShadow = true;
+  oldCity.add(building);
+
+  // Roof
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(w+.5,.35,depth+.5),
+    mat(0x454c57)
+  );
+  roof.position.set(x,h+.17,z);
+  oldCity.add(roof);
+
+  // PEOPLE ON SELECTED TERRACES
+  if (i % 2 === 0) {
+    makePerson(personIndex++, x - 2, h + .35, z);
+  }
+
+  // Front windows and balconies
+  for (let floor=0; floor<3; floor++) {
+    const level = 3 + floor*3.4;
+
+    for (let col=0; col<3; col++) {
+      const offset = (col-1)*2.7;
+
+      const windowMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.25,1.65),
+        new THREE.MeshStandardMaterial({
+          color:0x91c7d8,
+          emissive:0x193b49,
+          roughness:.3
+        })
+      );
+      windowMesh.position.set(x+offset,level+1,z+depth/2+.025);
+      oldCity.add(windowMesh);
+
+      if (col !== 1) {
+        const balcony = new THREE.Mesh(
+          new THREE.BoxGeometry(2.25,.18,1.05),
+          mat(0x777b80)
+        );
+        balcony.position.set(x+offset,level-.05,z+depth/2+.55);
+        oldCity.add(balcony);
+
+        const rail = new THREE.Mesh(
+          new THREE.BoxGeometry(2.2,.65,.09),
+          new THREE.MeshStandardMaterial({
+            color:0xc3c8ca,
+            transparent:true,
+            opacity:.75
+          })
+        );
+        rail.position.set(x+offset,level+.28,z+depth/2+1.03);
+        oldCity.add(rail);
+
+        makePerson(
+          personIndex++,
+          x+offset,
+          level,
+          z+depth/2+.65
+        );
+      } else if ((i + floor) % 2 === 0) {
+        // PERSON STANDING INSIDE WINDOW
+        makePerson(
+          personIndex++,
+          x+offset,
+          level,
+          z+depth/2+.55
+        );
+      }
+    }
+  }
+
+  // Side windows
+  for (let floor=0; floor<4; floor++) {
+    for (let col=0; col<2; col++) {
+      const win = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1,1.4),
+        mat(0x75a9bf)
+      );
+      win.position.set(
+        x+w/2+.015,
+        2.5+floor*3.1,
+        z+(col-.5)*3
+      );
+      win.rotation.y = Math.PI/2;
+      oldCity.add(win);
+    }
+  }
+}
+
+
+// 90 ROAD PEDESTRIANS
+for (let i = 0; i < 90; i++) {
+  const side = i % 2 === 0 ? -1 : 1;
+  const lane = 2.2 + (Math.floor(i / 2) % 3) * 1.7;
+  const row = Math.floor(i / 6);
+  const x = side * lane;
+  const z = -42 + row * 5.5 + (Math.random() - 0.5) * 2;
+
+  makePerson(personIndex++, x, 0, z);
+}
+
+const hud=document.createElement('div');
+hud.id='hud';
+hud.innerHTML=`
+  <h2>FIND 3 TARGETS</h2>
+  <p>OBSERVATION MISSION</p>
+  <div id="timer">03:00</div>
+  <div id="count">TARGETS: 0 / 3</div>
+  <div id="zoom">
+    <button id="minus">−</button>
+    <button id="plus">+</button>
+  </div>
+  <div id="verticalMove">
+    <button id="upMove">▲</button>
+    <button id="downMove">▼</button>
+  </div>
+`;
+document.body.appendChild(hud);
+
+const scope=document.createElement('div');
+scope.id='scope';
+scope.innerHTML=`
+  
+`;
+document.body.appendChild(scope);
+
+// ORIGINAL SMOOTH ORBIT CAMERA
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 6.5, -10);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 8;
+controls.maxDistance = 125;
+controls.minPolarAngle = 0.05;
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
+controls.update();
+
+document.getElementById('plus').onclick = () => {
+  controls.dollyIn(1.2);
+  controls.update();
+};
+
+document.getElementById('minus').onclick = () => {
+  controls.dollyOut(1.2);
+  controls.update();
+};
+
+document.getElementById('upMove').onclick = () => {
+  controls.target.y += 2;
+  controls.update();
+};
+
+document.getElementById('downMove').onclick = () => {
+  controls.target.y = Math.max(1, controls.target.y - 2);
+  controls.update();
+};
+
+// TAP TO LOCK TARGET, DRAG IS HANDLED BY ORBIT CONTROLS
+let tapStart = null;
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  tapStart = { x: e.clientX, y: e.clientY };
+});
+
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!tapStart) return;
+  const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+  if (moved < 10) trySelectTarget(e);
+  tapStart = null;
+});
+
+let seconds=180;
+setInterval(()=>{
+  if(seconds<=0)return;
+  seconds--;
+  document.getElementById('timer').textContent=
+    String(Math.floor(seconds/60)).padStart(2,'0')+':'+
+    String(seconds%60).padStart(2,'0');
+},1000);
+
+// ONE FINGER: rotate around the whole city
+// TWO FINGERS: pinch to zoom
+// TAP TO LOCK TARGET
+const targetRaycaster = new THREE.Raycaster();
+const targetPointer = new THREE.Vector2();
+let lockedTarget = null;
+
+const targetMarker = new THREE.Group();
+
+const plusMaterial = new THREE.MeshBasicMaterial({
+  color: 0xff1010,
+  depthTest: false,
+  depthWrite: false
+});
+
+const plusHorizontal = new THREE.Mesh(
+  new THREE.BoxGeometry(0.38, 0.055, 0.035),
+  plusMaterial
+);
+const plusVertical = new THREE.Mesh(
+  new THREE.BoxGeometry(0.055, 0.38, 0.035),
+  plusMaterial
+);
+
+targetMarker.add(plusHorizontal, plusVertical);
+targetMarker.renderOrder = 999;
+targetMarker.visible = false;
+scene.add(targetMarker);
+
+function lockTarget(group) {
+  lockedTarget = group;
+  targetMarker.visible = true;
+  console.log('TARGET LOCKED:', group.name || 'Human');
+}
+
+function getTargetGroup(obj) {
+  let current = obj;
+  while (current) {
+    if (current.userData.targetGroup) return current.userData.targetGroup;
+    if (current === window.indianMaleCharacter) return current;
+    current = current.parent;
+  }
+  return null;
+}
+
+function trySelectTarget(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  targetPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  targetPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  targetRaycaster.setFromCamera(targetPointer, camera);
+
+  const selectable = [];
+  people.forEach(p => p.group.traverse(obj => {
+    if (obj.isMesh) selectable.push(obj);
+  }));
+
+  if (window.indianMaleCharacter) {
+    window.indianMaleCharacter.traverse(obj => {
+      if (obj.isMesh) selectable.push(obj);
+    });
+  }
+
+  const hits = targetRaycaster.intersectObjects(selectable, false);
+  for (const hit of hits) {
+    const group = getTargetGroup(hit.object);
+    if (group) {
+      lockTarget(group);
+      return true;
+    }
+  }
+  console.log('No human at tapped position');
+  return false;
+}
+
+// LOAD REALISTIC INDIAN CITY ENVIRONMENT
+const cityLoader = new GLTFLoader();
+
+cityLoader.load(
+  '/indian_city_street.glb',
+  (gltf) => {
+    const city = gltf.scene;
+    city.name = 'Indian_City_Street_Environment';
+    scene.add(city);
+
+    oldCity.visible = false;
+
+    camera.position.set(16, 11, 48);
+    camera.lookAt(0, 6.5, -10);
+    syncOrbitFromCamera();
+
+    console.log('Indian city environment loaded successfully');
+  },
+  undefined,
+  (error) => {
+    console.error('City GLB loading failed:', error);
+  }
+);
+
+let previousFrameTime = 0;
+
+function animate(t){
+  requestAnimationFrame(animate);
+
+  const delta = previousFrameTime
+    ? Math.min((t - previousFrameTime) / 1000, 0.05)
+    : 0;
+  previousFrameTime = t;
+
+  if (window.indianMaleMixer) window.indianMaleMixer.update(delta);
+
+  npcMixers.forEach((mixer, index) => {
+    const person = people[index];
+    if (!person || !person.model) return;
+
+    const distance = camera.position.distanceTo(person.model.position);
+    if (distance < 35) {
+      mixer.update(delta);
+    }
+  });
+
+  controls.update();
+  if (lockedTarget) {
+    lockedTarget.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(lockedTarget);
+    const pos = new THREE.Vector3();
+    lockedTarget.getWorldPosition(pos);
+    const topY = bounds.isEmpty() ? pos.y + 2.5 : bounds.max.y;
+    targetMarker.position.set(pos.x, topY + 0.18, pos.z);
+    targetMarker.quaternion.copy(camera.quaternion);
+  }
+  people.forEach(p => {
+    if (p.walking) {
+      p.group.position.z += p.direction * p.speed;
+      p.distance += p.speed;
+
+      if (p.group.position.z > 58 || p.group.position.z < -58) {
+        p.direction *= -1;
+      }
+
+      if (!p.model) {
+        const swing = Math.sin(t * 0.009 + p.phase) * 0.65;
+        p.legs[0].rotation.x = swing;
+        p.legs[1].rotation.x = -swing;
+        p.arms[0].rotation.x = -swing * 0.7;
+        p.arms[1].rotation.x = swing * 0.7;
+      }
+      p.group.rotation.y = p.direction > 0 ? 0 : Math.PI;
+      p.group.position.y = p.baseY + Math.abs(Math.sin(t * 0.009 + p.phase)) * 0.025;
+    }
+
+    if (p.model) {
+      p.model.position.copy(p.group.position);
+      p.model.rotation.y = p.walking
+        ? (p.direction > 0 ? 0 : Math.PI)
+        : 0;
+    }
+  });
+  renderer.render(scene,camera);
+}
+animate(0);
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});

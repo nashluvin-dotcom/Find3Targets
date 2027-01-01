@@ -1,0 +1,1480 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Find3Targets – Level 4: International Airport (T2)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background: #0b1628;
+      touch-action: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    .glass-panel {
+      background: rgba(11, 23, 44, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .hud-btn {
+      transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .hud-btn:hover {
+      transform: translateY(-1px);
+      background: rgba(37, 99, 235, 0.85);
+    }
+    .hud-btn:active {
+      transform: scale(0.96);
+    }
+    .hud-btn.active {
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      border-color: rgba(255,255,255,0.45);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+    }
+    @keyframes pulse-soft {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.06); opacity: 0.85; }
+    }
+    .target-found {
+      text-decoration: line-through;
+      opacity: 0.55;
+    }
+    .toast {
+      animation: fadeInOut 2.2s ease forwards;
+    }
+    @keyframes fadeInOut {
+      0% { opacity: 0; transform: translate(-50%, 10px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      80% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -10px); }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD Bar -->
+  <div class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Branding & Target Counter -->
+    <div class="glass-panel rounded-2xl px-3.5 py-2.5 text-white pointer-events-auto flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-lg">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+        </svg>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-widest text-sky-300 font-semibold">Level 4 • CSMIA T2 Style</div>
+        <div class="text-sm sm:text-base font-bold leading-tight">International Airport</div>
+      </div>
+      <div class="h-7 w-px bg-white/15 mx-1 hidden sm:block"></div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-semibold text-amber-300 bg-amber-500/20 border border-amber-400/30 px-2.5 py-1 rounded-full">
+          Targets: <span id="score-text">0</span>/3
+        </span>
+      </div>
+    </div>
+
+    <!-- Timer, Hearts & Hint -->
+    <div class="glass-panel rounded-2xl px-3 py-2 text-white pointer-events-auto flex items-center gap-2.5">
+      <div class="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-white/10">
+        <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />
+        </svg>
+        <span id="timer-text" class="font-mono font-bold text-sm sm:text-base">03:00</span>
+      </div>
+      <div id="hearts-container" class="flex items-center gap-1" title="Lives remaining">
+        <!-- Hearts injected by JS -->
+      </div>
+      <button id="hint-btn" class="hud-btn px-2.5 py-1.5 rounded-xl bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-semibold flex items-center gap-1">
+        <span>Hint</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Target Checklist Panel (Left) -->
+  <div class="fixed left-2 sm:left-3 top-20 sm:top-20 z-20 pointer-events-none max-w-[230px] sm:max-w-[260px]">
+    <div class="glass-panel rounded-2xl p-2.5 sm:p-3 text-white pointer-events-auto">
+      <div class="text-[10px] uppercase tracking-widest text-sky-300 font-bold mb-1.5">Find 3 Targets</div>
+      <ul class="space-y-1.5 text-xs">
+        <li id="item-boardingPass" class="flex items-start gap-2 transition-opacity">
+          <span class="mt-0.5 w-4 h-4 rounded-md bg-amber-400/25 border border-amber-300/50 flex items-center justify-center text-[10px]">1</span>
+          <div>
+            <div class="font-semibold leading-tight">Golden Boarding Pass</div>
+            <div class="text-[10px] text-slate-300">Check-In Hall Counter B</div>
+          </div>
+        </li>
+        <li id="item-briefcase" class="flex items-start gap-2 transition-opacity">
+          <span class="mt-0.5 w-4 h-4 rounded-md bg-sky-400/25 border border-sky-300/50 flex items-center justify-center text-[10px]">2</span>
+          <div>
+            <div class="font-semibold leading-tight">Diplomatic Briefcase</div>
+            <div class="text-[10px] text-slate-300">Lounge seats near Gate A2</div>
+          </div>
+        </li>
+        <li id="item-watch" class="flex items-start gap-2 transition-opacity">
+          <span class="mt-0.5 w-4 h-4 rounded-md bg-emerald-400/25 border border-emerald-300/50 flex items-center justify-center text-[10px]">3</span>
+          <div>
+            <div class="font-semibold leading-tight">Pilot's Aviator Watch</div>
+            <div class="text-[10px] text-slate-300">Central Information Desk</div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none"></div>
+
+  <!-- Bottom Camera Viewpoints & Mobile Controls -->
+  <div class="fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-none">
+    <!-- Quick Viewpoint Switcher -->
+    <div class="glass-panel rounded-2xl p-1.5 flex flex-wrap items-center justify-center gap-1.5 pointer-events-auto">
+      <button data-view="exterior" class="view-btn hud-btn active px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-semibold">Exterior</button>
+      <button data-view="checkin" class="view-btn hud-btn px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-semibold">Check-In Hall</button>
+      <button data-view="lounge" class="view-btn hud-btn px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-semibold">Gates &amp; Lounge</button>
+      <button data-view="airside" class="view-btn hud-btn px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-semibold">Airside &amp; ATC</button>
+    </div>
+
+    <!-- Desktop Controls Hint / Mobile D-Pad -->
+    <div class="hidden md:flex glass-panel rounded-2xl px-3 py-1.5 text-[11px] text-slate-200 items-center gap-2 pointer-events-none">
+      <span class="px-1.5 py-0.5 rounded bg-white/15 font-mono">WASD</span> Move
+      <span class="px-1.5 py-0.5 rounded bg-white/15 font-mono">Drag</span> Look
+      <span class="px-1.5 py-0.5 rounded bg-white/15 font-mono">Click</span> Collect
+    </div>
+
+    <!-- Touch D-Pad for Mobile / Android -->
+    <div class="flex md:hidden items-center gap-2 pointer-events-auto">
+      <div class="grid grid-cols-3 gap-1 glass-panel p-1.5 rounded-2xl">
+        <div></div>
+        <button data-move="forward" class="touch-move w-10 h-10 rounded-xl bg-white/15 active:bg-sky-500/70 text-white font-bold flex items-center justify-center">▲</button>
+        <div></div>
+        <button data-move="left" class="touch-move w-10 h-10 rounded-xl bg-white/15 active:bg-sky-500/70 text-white font-bold flex items-center justify-center">◀</button>
+        <button data-move="backward" class="touch-move w-10 h-10 rounded-xl bg-white/15 active:bg-sky-500/70 text-white font-bold flex items-center justify-center">▼</button>
+        <button data-move="right" class="touch-move w-10 h-10 rounded-xl bg-white/15 active:bg-sky-500/70 text-white font-bold flex items-center justify-center">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / End Modal -->
+  <div id="game-modal" class="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center text-white border border-white/20">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-xl">
+        <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+        </svg>
+      </div>
+      <div id="modal-subtitle" class="text-xs uppercase tracking-widest text-sky-300 font-bold mb-1">Find3Targets • Level 4</div>
+      <h1 id="modal-title" class="text-2xl sm:text-3xl font-extrabold mb-2">International Airport T2</h1>
+      <p id="modal-desc" class="text-sm text-slate-300 mb-6 leading-relaxed">
+        Explore the terminal inspired by Mumbai International Airport T2. Locate the <strong>Golden Boarding Pass</strong>, <strong>Diplomatic Briefcase</strong>, and <strong>Pilot's Aviator Watch</strong> before time runs out!
+      </p>
+      <div class="grid grid-cols-3 gap-2 text-xs mb-6">
+        <div class="rounded-xl bg-white/10 p-2.5">
+          <div class="font-bold text-amber-300">3:00</div>
+          <div class="text-[10px] text-slate-300">Time Limit</div>
+        </div>
+        <div class="rounded-xl bg-white/10 p-2.5">
+          <div class="font-bold text-rose-300">3 Hearts</div>
+          <div class="text-[10px] text-slate-300">Accuracy</div>
+        </div>
+        <div class="rounded-xl bg-white/10 p-2.5">
+          <div class="font-bold text-sky-300">4 Views</div>
+          <div class="text-[10px] text-slate-300">Teleport</div>
+        </div>
+      </div>
+      <button id="start-btn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 font-bold text-base shadow-lg shadow-blue-600/35 transition transform active:scale-95">
+        Start Exploring T2
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. AUDIO MANAGER (Web Audio API – zero external files)
+    // =========================================================================
+    const AudioFX = {
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      playChime() {
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.08);
+            gain.gain.setValueAtTime(0.001, now + i * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.08 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.45);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.08);
+            osc.stop(now + i * 0.08 + 0.48);
+          });
+        } catch (e) {}
+      },
+      playError() {
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.linearRampToValueAtTime(130, now + 0.18);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.24);
+        } catch (e) {}
+      },
+      playWin() {
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.11);
+            gain.gain.setValueAtTime(0.001, now + i * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.2, now + i * 0.11 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.65);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.11);
+            osc.stop(now + i * 0.11 + 0.7);
+          });
+        } catch (e) {}
+      }
+    };
+
+    // =========================================================================
+    // 2. PROCEDURAL HIGH-RES CANVAS TEXTURES
+    // =========================================================================
+    function createSignTexture(text, subText = '', bg = '#0f3b7a', fg = '#ffffff', accent = '#38bdf8', width = 1024, height = 220) {
+      const c = document.createElement('canvas');
+      c.width = width; c.height = height;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+      // Top accent bar
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, width, 16);
+      ctx.fillRect(0, height - 12, width, 12);
+      // Text
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${subText ? 82 : 96}px Inter, Arial, sans-serif`;
+      ctx.fillText(text, width / 2, subText ? height * 0.43 : height * 0.52);
+      if (subText) {
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = '600 42px Inter, Arial, sans-serif';
+        ctx.fillText(subText, width / 2, height * 0.75);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createFIDSTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#09152a';
+      ctx.fillRect(0, 0, 1024, 512);
+      // Header
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(0, 0, 1024, 72);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 38px Inter, Arial, sans-serif';
+      ctx.fillText('DEPARTURES  •  CSMIA T2', 32, 48);
+      ctx.font = '600 24px Inter, Arial, sans-serif';
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillText('FLIGHT', 32, 114);
+      ctx.fillText('DESTINATION', 190, 114);
+      ctx.fillText('TIME', 540, 114);
+      ctx.fillText('GATE', 690, 114);
+      ctx.fillText('STATUS', 820, 114);
+
+      const flights = [
+        ['AI 131', 'LONDON (LHR)', '20:45', 'A2', 'BOARDING', '#4ade80'],
+        ['EK 501', 'DUBAI (DXB)', '21:10', 'A1', 'ON TIME', '#38bdf8'],
+        ['SQ 423', 'SINGAPORE (SIN)', '21:55', 'A3', 'CHECK-IN', '#fbbf24'],
+        ['AI 119', 'NEW YORK (JFK)', '22:30', 'A4', 'ON TIME', '#38bdf8'],
+        ['6E 171', 'DELHI (DEL)', '23:00', 'A1', 'ON TIME', '#38bdf8'],
+        ['UK 944', 'FRANKFURT (FRA)', '23:40', 'A2', 'GATE OPEN', '#4ade80']
+      ];
+      flights.forEach((f, i) => {
+        const y = 165 + i * 56;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.08)';
+        ctx.fillRect(16, y - 36, 992, 48);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 28px monospace';
+        ctx.fillText(f[0], 32, y);
+        ctx.font = '700 26px Inter, Arial, sans-serif';
+        ctx.fillText(f[1], 190, y);
+        ctx.font = '700 28px monospace';
+        ctx.fillText(f[2], 540, y);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(f[3], 695, y);
+        ctx.fillStyle = f[5];
+        ctx.font = '700 24px Inter, Arial, sans-serif';
+        ctx.fillText(f[4], 820, y);
+      });
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createMarbleTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ebe4d6';
+      ctx.fillRect(0, 0, 512, 512);
+      // Subtle veining
+      ctx.strokeStyle = 'rgba(180, 165, 140, 0.28)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 24; i++) {
+        ctx.beginPath();
+        let x = Math.random() * 512, y = Math.random() * 512;
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 5; s++) {
+          x += (Math.random() - 0.5) * 90;
+          y += (Math.random() - 0.5) * 90;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      // Tile grid
+      ctx.strokeStyle = 'rgba(130, 120, 105, 0.35)';
+      ctx.lineWidth = 3;
+      for (let p = 0; p <= 512; p += 128) {
+        ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(512, p); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 10);
+      return tex;
+    }
+
+    function createGlassMullionTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, 'rgba(120, 190, 240, 0.38)');
+      grad.addColorStop(0.5, 'rgba(165, 215, 250, 0.26)');
+      grad.addColorStop(1, 'rgba(70, 130, 185, 0.40)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 10;
+      for (let x = 0; x <= 512; x += 128) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+      }
+      ctx.lineWidth = 8;
+      for (let y = 0; y <= 512; y += 128) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 2);
+      return tex;
+    }
+
+    function createRunwayTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2c3138';
+      ctx.fillRect(0, 0, 1024, 256);
+      // Edge stripes
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 14, 1024, 8);
+      ctx.fillRect(0, 234, 1024, 8);
+      // Centerline dashes
+      for (let x = 20; x < 1024; x += 86) {
+        ctx.fillRect(x, 122, 48, 12);
+      }
+      // Threshold piano keys
+      for (let y = 34; y < 220; y += 28) {
+        ctx.fillRect(16, y, 42, 16);
+        ctx.fillRect(966, y, 42, 16);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(3, 1);
+      return tex;
+    }
+
+    function createRoadTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#272c34';
+      ctx.fillRect(0, 0, 512, 256);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 10, 512, 6);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 240, 512, 6);
+      for (let x = 16; x < 512; x += 84) {
+        ctx.fillRect(x, 84, 44, 6);
+        ctx.fillRect(x, 166, 44, 6);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.repeat.set(8, 1);
+      return tex;
+    }
+
+    function createCofferedRoofTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d6c3a5';
+      ctx.fillRect(0, 0, 512, 512);
+      // Warm glowing T2 lotus-inspired skylight coffers
+      for (let x = 0; x < 512; x += 64) {
+        for (let y = 0; y < 512; y += 64) {
+          ctx.fillStyle = '#7c5d3b';
+          ctx.fillRect(x + 4, y + 4, 56, 56);
+          ctx.fillStyle = '#fde6b8';
+          ctx.fillRect(x + 12, y + 12, 40, 40);
+          ctx.fillStyle = '#fff5dc';
+          ctx.beginPath();
+          ctx.arc(x + 32, y + 32, 11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 6);
+      return tex;
+    }
+
+    // =========================================================================
+    // 3. GAME STATE & SCENE SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0xb9dcf5, 85, 290);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 450);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    // Lighting (Bright Mumbai daylight + warm T2 interior fill)
+    const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7c7264, 0.72);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.25);
+    sunLight.position.set(55, 85, 70);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 260;
+    const d = 95;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Interior warm recessed ceiling lights
+    const interiorLight1 = new THREE.PointLight(0xffecd1, 1.1, 70);
+    interiorLight1.position.set(-20, 12.5, 10);
+    scene.add(interiorLight1);
+    const interiorLight2 = new THREE.PointLight(0xffecd1, 1.1, 70);
+    interiorLight2.position.set(20, 12.5, 10);
+    scene.add(interiorLight2);
+    const interiorLight3 = new THREE.PointLight(0xe8f3ff, 0.9, 65);
+    interiorLight3.position.set(0, 12, -14);
+    scene.add(interiorLight3);
+
+    // Helper mesh factory
+    function addBox(w, h, d, mat, x, y, z, shadow = true, parent = scene) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.castShadow = shadow;
+      m.receiveShadow = shadow;
+      parent.add(m);
+      return m;
+    }
+
+    // Shared materials
+    const matConcrete = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.78 });
+    const matDarkSteel = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
+    const matWhiteMetal = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.25, roughness: 0.35 });
+    const matBlueBrand = new THREE.MeshStandardMaterial({ color: 0x0f3b7a, roughness: 0.35, metalness: 0.2 });
+    const matSkyAccent = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, emissive: 0x0284c7, emissiveIntensity: 0.15 });
+    const matGlass = new THREE.MeshPhysicalMaterial({
+      map: createGlassMullionTexture(),
+      transparent: true,
+      opacity: 0.68,
+      roughness: 0.12,
+      metalness: 0.25,
+      side: THREE.DoubleSide
+    });
+    const matClearGlass = new THREE.MeshPhysicalMaterial({
+      color: 0x99d6ff,
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.1,
+      metalness: 0.15,
+      side: THREE.DoubleSide
+    });
+    const matMarble = new THREE.MeshStandardMaterial({
+      map: createMarbleTexture(),
+      roughness: 0.22,
+      metalness: 0.08
+    });
+
+    // =========================================================================
+    // 4. EXTERIOR GROUND, ROADS, RUNWAY & CITY SKYLINE
+    // =========================================================================
+    // Base ground
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(460, 420),
+      new THREE.MeshStandardMaterial({ color: 0x5c7a52, roughness: 0.95 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Apron concrete slab (airside)
+    const apron = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 88),
+      new THREE.MeshStandardMaterial({ color: 0x8f9499, roughness: 0.88 })
+    );
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(0, 0.02, -62);
+    apron.receiveShadow = true;
+    scene.add(apron);
+
+    // Runway
+    const runway = new THREE.Mesh(
+      new THREE.PlaneGeometry(340, 26),
+      new THREE.MeshStandardMaterial({ map: createRunwayTexture(), roughness: 0.82 })
+    );
+    runway.rotation.x = -Math.PI / 2;
+    runway.position.set(0, 0.04, -124);
+    runway.receiveShadow = true;
+    scene.add(runway);
+
+    // Taxiway connector
+    const taxiway = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 22),
+      new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.85 })
+    );
+    taxiway.rotation.x = -Math.PI / 2;
+    taxiway.position.set(12, 0.035, -100);
+    scene.add(taxiway);
+
+    // Forecourt Drop-Off Road
+    const dropOffRoad = new THREE.Mesh(
+      new THREE.PlaneGeometry(220, 20),
+      new THREE.MeshStandardMaterial({ map: createRoadTexture(), roughness: 0.82 })
+    );
+    dropOffRoad.rotation.x = -Math.PI / 2;
+    dropOffRoad.position.set(0, 0.03, 46);
+    dropOffRoad.receiveShadow = true;
+    scene.add(dropOffRoad);
+
+    // Pedestrian sidewalk & plaza
+    addBox(120, 0.22, 12, new THREE.MeshStandardMaterial({ color: 0xd1cdc4, roughness: 0.8 }), 0, 0.11, 31, false);
+    addBox(160, 0.18, 22, new THREE.MeshStandardMaterial({ color: 0xc2bcb2, roughness: 0.85 }), 0, 0.09, 68, false);
+
+    // Palm Trees (Mumbai tropical landscaping)
+    function createPalmTree(x, z, scale = 1) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18 * scale, 0.32 * scale, 5.2 * scale, 8),
+        new THREE.MeshStandardMaterial({ color: 0x7c5a3c, roughness: 0.9 })
+      );
+      trunk.position.y = 2.6 * scale;
+      trunk.castShadow = true;
+      g.add(trunk);
+      const frondMat = new THREE.MeshStandardMaterial({ color: 0x2f7d32, roughness: 0.75 });
+      for (let i = 0; i < 6; i++) {
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.55 * scale, 2.8 * scale, 4), frondMat);
+        frond.position.y = 5.1 * scale;
+        frond.rotation.z = Math.PI * 0.38;
+        frond.rotation.y = (Math.PI * 2 / 6) * i;
+        frond.translateY(1.0 * scale);
+        frond.castShadow = true;
+        g.add(frond);
+      }
+      // Planter ring
+      const planter = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1 * scale, 1.2 * scale, 0.55, 10),
+        matConcrete
+      );
+      planter.position.y = 0.27;
+      g.add(planter);
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+    [-38, -26, -14, 14, 26, 38].forEach((x) => createPalmTree(x, 34, 1.0));
+    [-48, -20, 20, 48].forEach((x) => createPalmTree(x, 59, 1.15));
+
+    // Streetlights along drop-off road
+    for (let x = -50; x <= 50; x += 20) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7.5, 6), matDarkSteel);
+      pole.position.set(x, 3.75, 36.5);
+      pole.castShadow = true;
+      scene.add(pole);
+      const lamp = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.18, 0.4),
+        new THREE.MeshBasicMaterial({ color: 0xfff7d6 })
+      );
+      lamp.position.set(x, 7.45, 37.0);
+      scene.add(lamp);
+    }
+
+    // Distant Mumbai-inspired city skyline
+    const bldgMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 });
+    const bldgDark = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65 });
+    for (let i = -8; i <= 8; i++) {
+      if (Math.abs(i) < 2) continue;
+      const h = 18 + ((Math.abs(i * 17) % 28));
+      const w = 10 + (Math.abs(i * 7) % 8);
+      addBox(w, h, 12, i % 2 === 0 ? bldgMat : bldgDark, i * 20, h / 2, 130 + (i % 3) * 14, false);
+    }
+
+    // =========================================================================
+    // 5. TERMINAL 2 ARCHITECTURE (Mumbai CSMIA T2 Inspired)
+    // =========================================================================
+    // Interior Polished Marble Floor
+    addBox(92, 0.16, 50, matMarble, 0, 0.08, 1, false);
+
+    // Side solid/glass walls
+    addBox(0.8, 14.2, 50, matGlass, -46, 7.1, 1, false);
+    addBox(0.8, 14.2, 50, matGlass, 46, 7.1, 1, false);
+
+    // Front Curtain Wall (with grand central entrance opening x = -10 to +10)
+    addBox(36, 14.2, 0.7, matGlass, -28, 7.1, 26, false);
+    addBox(36, 14.2, 0.7, matGlass, 28, 7.1, 26, false);
+    addBox(20, 6.2, 0.7, matGlass, 0, 11.1, 26, false);
+    // Entrance canopy portals
+    addBox(21, 0.7, 4.5, matBlueBrand, 0, 8.0, 27.8, true);
+
+    // Rear Curtain Wall (Airside panoramic glass overlooking the parked aircraft)
+    addBox(92, 14.2, 0.6, matGlass, 0, 7.1, -24, false);
+
+    // Iconic T2 Overhanging Curved Lotus-Inspired Canopy Roof
+    const roofGroup = new THREE.Group();
+    const roofUnderMat = new THREE.MeshStandardMaterial({
+      map: createCofferedRoofTexture(),
+      roughness: 0.45,
+      emissive: 0x3b2a14,
+      emissiveIntensity: 0.18
+    });
+    // Main roof slab
+    addBox(112, 1.4, 68, matWhiteMetal, 0, 15.2, 4, true, roofGroup);
+    // Warm coffered ceiling underside visible inside and under portico overhang
+    const ceilingUnder = new THREE.Mesh(new THREE.PlaneGeometry(110, 66), roofUnderMat);
+    ceilingUnder.rotation.x = Math.PI / 2;
+    ceilingUnder.position.set(0, 14.48, 4);
+    roofGroup.add(ceilingUnder);
+    // Sweeping curved fascia band (blue & white airport branding)
+    addBox(114, 1.0, 0.8, matBlueBrand, 0, 15.3, 38.2, false, roofGroup);
+    addBox(114, 0.35, 0.85, matSkyAccent, 0, 14.7, 38.25, false, roofGroup);
+    addBox(114, 1.0, 0.8, matBlueBrand, 0, 15.3, -30.2, false, roofGroup);
+    scene.add(roofGroup);
+
+    // Signature Monumental Flared T2 Lotus Columns (exterior overhang & interior hall)
+    function createT2Column(x, z) {
+      const col = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.68, 11.2, 12), matConcrete);
+      shaft.position.y = 5.6;
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      col.add(shaft);
+      // Flared lotus capital meeting the coffered roof
+      const flare = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 1.0, 3.4, 12), matConcrete);
+      flare.position.y = 12.8;
+      flare.castShadow = true;
+      col.add(flare);
+      // Decorative amber accent ring
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 8, 16), new THREE.MeshStandardMaterial({ color: 0xd99b43, metalness: 0.6, roughness: 0.3 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 11.2;
+      col.add(ring);
+      col.position.set(x, 0, z);
+      scene.add(col);
+    }
+    [-34, -17, 17, 34].forEach((x) => {
+      createT2Column(x, 31.5); // Exterior portico
+      createT2Column(x, 7.5);  // Interior check-in hall
+    });
+
+    // Crisp Exterior Signage
+    const mainSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 4.2),
+      new THREE.MeshBasicMaterial({ map: createSignTexture('INTERNATIONAL AIRPORT', 'CHHATRAPATI SHIVAJI MAHARAJ  •  TERMINAL 2') })
+    );
+    mainSign.position.set(0, 17.6, 38.4);
+    scene.add(mainSign);
+
+    const depSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 2.4),
+      new THREE.MeshBasicMaterial({ map: createSignTexture('DEPARTURES  ↗', 'LEVEL 4  •  INTERNATIONAL', '#0f3b7a', '#ffffff', '#fbbf24') })
+    );
+    depSign.position.set(-14, 9.5, 26.6);
+    scene.add(depSign);
+
+    const arrSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 2.4),
+      new THREE.MeshBasicMaterial({ map: createSignTexture('ARRIVALS  ↙', 'BAGGAGE & EXIT', '#0f3b7a', '#ffffff', '#4ade80') })
+    );
+    arrSign.position.set(14, 9.5, 26.6);
+    scene.add(arrSign);
+
+    // =========================================================================
+    // 6. WALKABLE AIRPORT INTERIOR (Check-In, FIDS, Security, Lounge, Gates)
+    // =========================================================================
+    // Check-In Counter Islands (A, B, C)
+    const counterMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const monitorMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    [-18, 12, 28].forEach((cx, idx) => {
+      const label = ['A', 'B', 'C'][idx];
+      // Main island base
+      addBox(11.5, 1.05, 2.4, counterMat, cx, 0.525, 14, true);
+      // Blue front trim
+      addBox(11.6, 0.35, 2.46, matBlueBrand, cx, 0.2, 14, false);
+      // Conveyor belt strip
+      addBox(10.8, 0.12, 0.65, beltMat, cx, 1.1, 13.3, false);
+      // Check-in terminals / monitors
+      for (let m = -3.8; m <= 3.8; m += 3.8) {
+        addBox(0.95, 0.6, 0.12, matDarkSteel, cx + m, 1.5, 14.3, false);
+        addBox(0.82, 0.48, 0.04, monitorMat, cx + m, 1.5, 14.22, false);
+      }
+      // Overhead Check-In Sign
+      const s = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.5, 1.4),
+        new THREE.MeshBasicMaterial({ map: createSignTexture(`CHECK-IN ${label}`, 'BAGGAGE DROP') })
+      );
+      s.position.set(cx, 5.2, 14);
+      scene.add(s);
+    });
+
+    // Hanging Flight Information Display Screens (FIDS)
+    const fidsTex = createFIDSTexture();
+    const fidsMat = new THREE.MeshBasicMaterial({ map: fidsTex });
+    [-12, 12].forEach((fx) => {
+      addBox(9.2, 4.6, 0.35, matDarkSteel, fx, 7.6, 8.5, false);
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 4.2), fidsMat);
+      screen.position.set(fx, 7.6, 8.7);
+      scene.add(screen);
+      const screenBack = screen.clone();
+      screenBack.rotation.y = Math.PI;
+      screenBack.position.set(fx, 7.6, 8.3);
+      scene.add(screenBack);
+    });
+
+    // Baggage Claim Carousel (Left side of hall)
+    const carouselGroup = new THREE.Group();
+    const outerLoop = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 0.7, 24), beltMat);
+    outerLoop.position.set(-34, 0.35, 12);
+    carouselGroup.add(outerLoop);
+    const innerIsland = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.9, 24), matWhiteMetal);
+    innerIsland.position.set(-34, 0.45, 12);
+    carouselGroup.add(innerIsland);
+    // Colorful suitcases on the carousel
+    const bagColors = [0xdc2626, 0x2563eb, 0xd97706, 0x16a34a, 0x7c3aed];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const bag = addBox(0.75, 0.52, 0.45, new THREE.MeshStandardMaterial({ color: bagColors[i % bagColors.length] }), -34 + Math.cos(ang) * 3.35, 0.95, 12 + Math.sin(ang) * 3.35, true, carouselGroup);
+      bag.rotation.y = -ang;
+    }
+    scene.add(carouselGroup);
+
+    // Central Information Desk (at x=0, z=1)
+    const infoDesk = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.5, 1.15, 24), matWhiteMetal);
+    infoDesk.position.set(0, 0.575, 1);
+    infoDesk.castShadow = true;
+    infoDesk.receiveShadow = true;
+    scene.add(infoDesk);
+    const infoRing = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 2.75, 0.28, 24), matBlueBrand);
+    infoRing.position.set(0, 0.22, 1);
+    scene.add(infoRing);
+    const infoSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 1.1),
+      new THREE.MeshBasicMaterial({ map: createSignTexture('INFORMATION', 'HELP DESK  •  T2') })
+    );
+    infoSign.position.set(0, 4.4, 1);
+    scene.add(infoSign);
+
+    // Security Screening Archways & Immigration Counters
+    for (let sx = -15; sx <= 15; sx += 10) {
+      // Metal detector arch
+      addBox(0.25, 2.6, 0.8, matDarkSteel, sx - 0.85, 1.3, -4, true);
+      addBox(0.25, 2.6, 0.8, matDarkSteel, sx + 0.85, 1.3, -4, true);
+      addBox(1.95, 0.35, 0.85, matBlueBrand, sx, 2.6, -4, true);
+      // X-Ray baggage scanner
+      addBox(1.4, 1.25, 2.8, matDarkSteel, sx + 2.3, 0.625, -4, true);
+    }
+    const secSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 1.5),
+      new THREE.MeshBasicMaterial({ map: createSignTexture('SECURITY & IMMIGRATION', 'DEPARTURE GATES A1 – A4') })
+    );
+    secSign.position.set(0, 5.2, -4);
+    scene.add(secSign);
+
+    // Departure Lounge Seating Rows (Gates A1–A4)
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.45 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.3 });
+    function createSeatRow(x, z, count = 5) {
+      const w = count * 0.92;
+      addBox(w, 0.14, 0.72, seatMat, x, 0.48, z, true);
+      addBox(w, 0.52, 0.12, seatMat, x, 0.78, z - 0.32, true);
+      addBox(w * 0.9, 0.42, 0.12, frameMat, x, 0.21, z, false);
+    }
+    createSeatRow(-14, -14, 6);
+    createSeatRow(-14, -17.5, 6);
+    createSeatRow(16, -14, 6);
+    createSeatRow(16, -17.5, 6);
+
+    // Gate Signs (A1, A2, A3, A4)
+    [
+      { x: -28, label: 'GATE A1' },
+      { x: -8, label: 'GATE A2' },
+      { x: 12, label: 'GATE A3' },
+      { x: 30, label: 'GATE A4' }
+    ].forEach((g) => {
+      const gs = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.5, 1.25),
+        new THREE.MeshBasicMaterial({ map: createSignTexture(g.label, 'BOARDING', '#0f3b7a', '#ffffff', '#fbbf24') })
+      );
+      gs.position.set(g.x, 5.2, -23.3);
+      scene.add(gs);
+    });
+
+    // Duty-Free Shop & Café Kiosk
+    addBox(10, 3.8, 5.5, new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 }), -36, 1.9, -15, true);
+    const dfSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 1.2),
+      new THREE.MeshBasicMaterial({ map: createSignTexture('DUTY FREE', 'PERFUME • CHOCOLATES', '#312e81', '#fde047', '#f59e0b') })
+    );
+    dfSign.position.set(-36, 3.6, -12.15);
+    scene.add(dfSign);
+
+    addBox(9, 3.5, 5.0, new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.65 }), 36, 1.75, -15, true);
+    const cafeSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.8, 1.2),
+      new THREE.MeshBasicMaterial({ map: createSignTexture('MUMBAI CAFÉ', 'COFFEE & BAKERY', '#451a03', '#ffffff', '#f59e0b') })
+    );
+    cafeSign.position.set(36, 3.4, -12.4);
+    scene.add(cafeSign);
+
+    // Glass Elevator Shaft (Right-center of hall)
+    addBox(3.4, 13.5, 3.4, matClearGlass, 39, 6.75, 4, false);
+    addBox(3.6, 0.4, 3.6, matDarkSteel, 39, 13.6, 4, false);
+    addBox(2.6, 2.8, 2.6, matBlueBrand, 39, 1.8, 4, true);
+
+    // =========================================================================
+    // 7. DETAILED PASSENGER AIRCRAFT (Indian Saffron/White/Green Livery)
+    // =========================================================================
+    function createAircraft() {
+      const plane = new THREE.Group();
+      const whitePaint = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.2, roughness: 0.25 });
+      const saffron = new THREE.MeshStandardMaterial({ color: 0xff7722, roughness: 0.35 });
+      const green = new THREE.MeshStandardMaterial({ color: 0x138808, roughness: 0.35 });
+      const metal = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 });
+      const tire = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+
+      // Main cylindrical fuselage
+      const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 24, 24), whitePaint);
+      fuselage.rotation.z = Math.PI / 2;
+      fuselage.position.y = 4.6;
+      fuselage.castShadow = true;
+      plane.add(fuselage);
+
+      // Tricolor cheatline bands along fuselage
+      const bandS = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 23.6, 24, 1, true, 0, Math.PI * 2), saffron);
+      bandS.rotation.z = Math.PI / 2;
+      bandS.position.y = 4.9;
+      bandS.scale.set(0.08, 1, 1);
+      // Use clean side stripes
+      addBox(22, 0.26, 4.24, saffron, 0, 4.88, 0, false, plane);
+      addBox(22, 0.22, 4.24, green, 0, 4.46, 0, false, plane);
+
+      // Smooth rounded nose cone
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(2.1, 20, 16), whitePaint);
+      nose.scale.set(1.9, 1, 1);
+      nose.position.set(12.0, 4.6, 0);
+      nose.castShadow = true;
+      plane.add(nose);
+
+      // Cockpit windshield wrap
+      const cockpit = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 0.65, 2.3),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.1 })
+      );
+      cockpit.position.set(13.1, 5.45, 0);
+      cockpit.rotation.z = -0.32;
+      plane.add(cockpit);
+
+      // Tapered tail cone
+      const tailCone = new THREE.Mesh(new THREE.ConeGeometry(2.1, 8.5, 24), whitePaint);
+      tailCone.rotation.z = Math.PI / 2;
+      tailCone.position.set(-16.25, 4.6, 0);
+      tailCone.castShadow = true;
+      plane.add(tailCone);
+
+      // Swept Main Wings with upturned winglets
+      [-1, 1].forEach((side) => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.38, 15.5), whitePaint);
+        wing.position.set(0.6, 4.0, side * 8.6);
+        wing.rotation.y = side * -0.26;
+        wing.rotation.x = side * 0.05;
+        wing.castShadow = true;
+        plane.add(wing);
+
+        // Winglet
+        const winglet = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.4, 0.22), saffron);
+        winglet.position.set(-1.6, 5.2, side * 16.0);
+        winglet.rotation.x = side * 0.18;
+        winglet.castShadow = true;
+        plane.add(winglet);
+
+        // Underwing Turbofan Engine
+        const pylon = addBox(2.4, 0.9, 0.55, metal, 2.2, 3.45, side * 6.2, true, plane);
+        const cowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.05, 3.6, 20), whitePaint);
+        cowl.rotation.z = Math.PI / 2;
+        cowl.position.set(2.4, 2.75, side * 6.2);
+        cowl.castShadow = true;
+        plane.add(cowl);
+        const intake = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.3, 20), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+        intake.rotation.z = Math.PI / 2;
+        intake.position.set(4.15, 2.75, side * 6.2);
+        plane.add(intake);
+      });
+
+      // Vertical Tail Fin (Indian Saffron/White/Green)
+      const vFin = new THREE.Mesh(new THREE.BoxGeometry(5.2, 6.2, 0.42), saffron);
+      vFin.position.set(-15.8, 8.2, 0);
+      vFin.rotation.z = -0.24;
+      vFin.castShadow = true;
+      plane.add(vFin);
+      addBox(4.8, 1.6, 0.46, whitePaint, -15.6, 8.1, 0, false, plane);
+      addBox(4.4, 1.5, 0.46, green, -15.4, 6.6, 0, false, plane);
+
+      // Horizontal Stabilizers
+      [-1, 1].forEach((side) => {
+        const hStab = addBox(2.9, 0.25, 6.2, whitePaint, -16.8, 5.2, side * 3.8, true, plane);
+        hStab.rotation.y = side * -0.28;
+      });
+
+      // Landing Gear (grounded cleanly at y = 0)
+      function addGear(x, z, wheelR = 0.58) {
+        addBox(0.32, 2.8, 0.32, metal, x, 1.6, z, true, plane);
+        [-0.36, 0.36].forEach((wz) => {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, 0.32, 16), tire);
+          w.rotation.x = Math.PI / 2;
+          w.position.set(x, wheelR, z + wz);
+          w.castShadow = true;
+          plane.add(w);
+        });
+      }
+      addGear(10.8, 0, 0.48); // Nose gear
+      addGear(-1.2, -3.4, 0.62); // Main left
+      addGear(-1.2, 3.4, 0.62); // Main right
+
+      plane.position.set(12, 0, -48);
+      plane.rotation.y = 0.14;
+      scene.add(plane);
+    }
+    createAircraft();
+
+    // Glass Jet Bridge connecting Gate A2/A3 to the Aircraft
+    addBox(3.4, 3.2, 18.5, matClearGlass, 12, 4.4, -33, true);
+    addBox(3.6, 0.35, 18.8, matDarkSteel, 12, 6.1, -33, false);
+
+    // Ground Support Vehicles (Shuttle Bus & Baggage Tug)
+    const bus = new THREE.Group();
+    addBox(3.2, 2.7, 9.2, new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 }), 0, 1.7, 0, true, bus);
+    addBox(3.25, 0.9, 8.2, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15 }), 0, 2.2, 0, false, bus);
+    bus.position.set(-14, 0, -38);
+    bus.rotation.y = Math.PI / 2;
+    scene.add(bus);
+
+    // Fuel Truck
+    const truck = new THREE.Group();
+    addBox(2.4, 2.2, 2.4, matWhiteMetal, 3.2, 1.35, 0, true, truck);
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 5.2, 16), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 }));
+    tank.rotation.z = Math.PI / 2;
+    tank.position.set(-1.2, 1.55, 0);
+    tank.castShadow = true;
+    truck.add(tank);
+    truck.position.set(34, 0, -42);
+    scene.add(truck);
+
+    // =========================================================================
+    // 8. AIR TRAFFIC CONTROL (ATC) TOWER & CARGO TERMINAL
+    // =========================================================================
+    const atc = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.2, 26, 12), matConcrete);
+    shaft.position.y = 13;
+    shaft.castShadow = true;
+    atc.add(shaft);
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 3.0, 2.6, 12), matDarkSteel);
+    deck.position.y = 26.8;
+    atc.add(deck);
+    const cab = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 4.5, 4.6, 12), matClearGlass);
+    cab.position.y = 30.2;
+    atc.add(cab);
+    const roofCap = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 5.6, 1.1, 12), matWhiteMetal);
+    roofCap.position.y = 32.9;
+    atc.add(roofCap);
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.35, 6.0, 8), matDarkSteel);
+    spire.position.y = 36.2;
+    atc.add(spire);
+    atc.position.set(-54, 0, -66);
+    scene.add(atc);
+
+    // Distant Cargo Terminal
+    addBox(42, 10, 20, matConcrete, 84, 5, -78, true);
+    addBox(42.4, 1.2, 20.4, matBlueBrand, 84, 10.2, -78, false);
+
+    // =========================================================================
+    // 9. ANIMATED NPC TRAVELERS
+    // =========================================================================
+    const npcs = [];
+    const npcColors = [0xe11d48, 0x2563eb, 0x059669, 0xd97706, 0x7c3aed, 0x0891b2];
+    function createNPC(x, z, targetX, targetZ) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: npcColors[npcs.length % npcColors.length], roughness: 0.6 });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf1c27d }));
+      head.position.y = 1.68;
+      g.add(head);
+      const torso = addBox(0.46, 0.72, 0.28, bodyMat, 0, 1.12, 0, true, g);
+      const legL = addBox(0.16, 0.72, 0.18, matDarkSteel, -0.12, 0.36, 0, false, g);
+      const legR = addBox(0.16, 0.72, 0.18, matDarkSteel, 0.12, 0.36, 0, false, g);
+      g.position.set(x, 0.16, z);
+      scene.add(g);
+      npcs.push({
+        group: g, legL, legR,
+        start: new THREE.Vector3(x, 0.16, z),
+        end: new THREE.Vector3(targetX, 0.16, targetZ),
+        progress: Math.random(),
+        dir: 1,
+        speed: 0.04 + Math.random() * 0.03
+      });
+    }
+    createNPC(-22, 18, 22, 18);
+    createNPC(-8, 6, -8, -11);
+    createNPC(10, -11, 28, -11);
+    createNPC(24, 10, -10, 10);
+    createNPC(-30, -14, -4, -14);
+
+    // =========================================================================
+    // 10. FIND3TARGETS COLLECTIBLES & PARTICLE BURST
+    // =========================================================================
+    const targets = [];
+    const hintBeams = [];
+
+    function addHintBeam(x, z, colorHex) {
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.75, 11, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+      );
+      beam.position.set(x, 5.5, z);
+      beam.visible = false;
+      scene.add(beam);
+      hintBeams.push(beam);
+      return beam;
+    }
+
+    function registerTarget(id, name, mesh, baseY, colorHex) {
+      mesh.userData.targetId = id;
+      mesh.userData.targetName = name;
+      mesh.traverse((c) => {
+        c.userData.targetId = id;
+        c.userData.targetName = name;
+      });
+      const beam = addHintBeam(mesh.position.x, mesh.position.z, colorHex);
+      targets.push({ id, name, mesh, baseY, found: false, beam });
+    }
+
+    // Target 1: Golden Boarding Pass (Check-In Counter Island B)
+    const bpGroup = new THREE.Group();
+    const bpCard = addBox(0.95, 0.08, 0.48, new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2, emissive: 0xd97706, emissiveIntensity: 0.35 }), 0, 0, 0, true, bpGroup);
+    addBox(0.22, 0.09, 0.36, matBlueBrand, -0.25, 0.01, 0, false, bpGroup);
+    bpGroup.position.set(12, 1.55, 14);
+    bpGroup.rotation.y = 0.4;
+    scene.add(bpGroup);
+    registerTarget('boardingPass', 'Golden Boarding Pass', bpGroup, 1.55, 0xfacc15);
+
+    // Target 2: Diplomatic Briefcase (Departure Lounge seats near Gate A2)
+    const bcGroup = new THREE.Group();
+    addBox(0.85, 0.62, 0.26, new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.4, roughness: 0.3, emissive: 0x0284c7, emissiveIntensity: 0.25 }), 0, 0, 0, true, bcGroup);
+    addBox(0.32, 0.14, 0.08, new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 }), 0, 0.36, 0, false, bcGroup);
+    bcGroup.position.set(-14, 0.85, -14.2);
+    bcGroup.rotation.y = 0.2;
+    scene.add(bcGroup);
+    registerTarget('briefcase', 'Diplomatic Briefcase', bcGroup, 0.85, 0x38bdf8);
+
+    // Target 3: Pilot's Aviator Watch (Central Information Desk)
+    const wtGroup = new THREE.Group();
+    const watchFace = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.34, 0.12, 20),
+      new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.7, roughness: 0.2, emissive: 0x059669, emissiveIntensity: 0.45 })
+    );
+    wtGroup.add(watchFace);
+    const watchRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.36, 0.06, 10, 20),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.15 })
+    );
+    watchRing.rotation.x = Math.PI / 2;
+    wtGroup.add(watchRing);
+    wtGroup.position.set(0.6, 1.48, 1.4);
+    scene.add(wtGroup);
+    registerTarget('watch', "Pilot's Aviator Watch", wtGroup, 1.48, 0x34d399);
+
+    // Simple particle burst pool
+    const particles = [];
+    function spawnBurst(pos, colorHex) {
+      for (let i = 0; i < 18; i++) {
+        const p = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 6, 6),
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
+        p.position.copy(pos);
+        scene.add(p);
+        particles.push({
+          mesh: p,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 5 + 2, (Math.random() - 0.5) * 6),
+          life: 1.0
+        });
+      }
+    }
+
+    // =========================================================================
+    // 11. CAMERA CONTROLS, VIEWPOINTS & GAMEPLAY LOOP
+    // =========================================================================
+    const VIEWS = {
+      exterior: { pos: new THREE.Vector3(0, 7.5, 62), yaw: 0, pitch: -0.06 },
+      checkin:  { pos: new THREE.Vector3(0, 3.2, 22), yaw: 0, pitch: -0.04 },
+      lounge:   { pos: new THREE.Vector3(0, 3.2, -9), yaw: 0.15, pitch: -0.05 },
+      airside:  { pos: new THREE.Vector3(-28, 11, -36), yaw: -1.15, pitch: -0.1 }
+    };
+
+    let yaw = VIEWS.exterior.yaw;
+    let pitch = VIEWS.exterior.pitch;
+    camera.position.copy(VIEWS.exterior.pos);
+    camera.rotation.order = 'YXZ';
+
+    function setView(name) {
+      const v = VIEWS[name];
+      if (!v) return;
+      camera.position.copy(v.pos);
+      yaw = v.yaw;
+      pitch = v.pitch;
+      document.querySelectorAll('.view-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.view === name);
+      });
+      showToast(`Moved to ${name.toUpperCase()} view`);
+    }
+
+    document.querySelectorAll('.view-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
+    // Input state
+    const keys = {};
+    const touchMove = { forward: false, backward: false, left: false, right: false };
+    window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    document.querySelectorAll('.touch-move').forEach((btn) => {
+      const dir = btn.dataset.move;
+      btn.addEventListener('touchstart', (e) => { e.preventDefault(); touchMove[dir] = true; });
+      btn.addEventListener('touchend', (e) => { e.preventDefault(); touchMove[dir] = false; });
+      btn.addEventListener('mousedown', () => { touchMove[dir] = true; });
+      btn.addEventListener('mouseup', () => { touchMove[dir] = false; });
+      btn.addEventListener('mouseleave', () => { touchMove[dir] = false; });
+    });
+
+    // Drag-to-look & click-to-collect raycasting
+    let isDragging = false;
+    let dragDist = 0;
+    let lastX = 0, lastY = 0;
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      dragDist = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      dragDist += Math.hypot(dx, dy);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      yaw -= dx * 0.0042;
+      pitch = Math.max(-0.95, Math.min(0.85, pitch - dy * 0.0038));
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (isDragging && dragDist < 8 && gameActive) {
+        handleWorldClick(e.clientX, e.clientY);
+      }
+      isDragging = false;
+    });
+
+    // Gameplay State
+    let gameActive = false;
+    let score = 0;
+    let lives = 3;
+    let timeLeft = 180;
+    let timerInterval = null;
+    let hintsOn = false;
+
+    const scoreEl = document.getElementById('score-text');
+    const timerEl = document.getElementById('timer-text');
+    const heartsEl = document.getElementById('hearts-container');
+    const modal = document.getElementById('game-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalSubtitle = document.getElementById('modal-subtitle');
+    const modalDesc = document.getElementById('modal-desc');
+    const startBtn = document.getElementById('start-btn');
+    const hintBtn = document.getElementById('hint-btn');
+
+    function renderHearts() {
+      heartsEl.innerHTML = '';
+      for (let i = 0; i < 3; i++) {
+        const span = document.createElement('span');
+        span.innerHTML = i < lives ? '❤️' : '🖤';
+        span.className = 'text-sm sm:text-base';
+        heartsEl.appendChild(span);
+      }
+    }
+
+    function showToast(msg, colorClass = 'bg-slate-900/85 text-white border-white/20') {
+      const tc = document.getElementById('toast-container');
+      const div = document.createElement('div');
+      div.className = `toast px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border shadow-lg ${colorClass}`;
+      div.textContent = msg;
+      tc.innerHTML = '';
+      tc.appendChild(div);
+    }
+
+    function formatTime(s) {
+      const m = Math.floor(s / 60).toString().padStart(2, '0');
+      const sec = (s % 60).toString().padStart(2, '0');
+      return `${m}:${sec}`;
+    }
+
+    function handleWorldClick(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const targetMeshes = targets.filter((t) => !t.found).map((t) => t.mesh);
+      const hits = raycaster.intersectObjects(targetMeshes, true);
+      if (hits.length > 0) {
+        const tid = hits[0].object.userData.targetId;
+        const t = targets.find((x) => x.id === tid && !x.found);
+        if (t) {
+          t.found = true;
+          t.mesh.visible = false;
+          t.beam.visible = false;
+          score++;
+          scoreEl.textContent = score;
+          const li = document.getElementById(`item-${t.id}`);
+          if (li) li.classList.add('target-found');
+          spawnBurst(t.mesh.position, 0xfacc15);
+          AudioFX.playChime();
+          showToast(`Found ${t.name}! (${score}/3)`, 'bg-emerald-600/90 text-white border-emerald-300/50');
+          if (score >= 3) endGame(true);
+          return;
+        }
+      }
+      // Optional gentle miss feedback without frustrating accidental floor clicks
+      showToast('Keep searching! Try Check-In, Lounge, or Info Desk.', 'bg-slate-800/85 text-amber-200 border-amber-400/30');
+    }
+
+    function startGame() {
+      AudioFX.init();
+      gameActive = true;
+      score = 0;
+      lives = 3;
+      timeLeft = 180;
+      scoreEl.textContent = '0';
+      timerEl.textContent = formatTime(timeLeft);
+      renderHearts();
+      targets.forEach((t) => {
+        t.found = false;
+        t.mesh.visible = true;
+        t.beam.visible = hintsOn;
+        const li = document.getElementById(`item-${t.id}`);
+        if (li) li.classList.remove('target-found');
+      });
+      modal.classList.add('hidden');
+      setView('exterior');
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!gameActive) return;
+        timeLeft--;
+        timerEl.textContent = formatTime(timeLeft);
+        if (timeLeft <= 0) endGame(false);
+      }, 1000);
+    }
+
+    function endGame(win) {
+      gameActive = false;
+      clearInterval(timerInterval);
+      modal.classList.remove('hidden');
+      if (win) {
+        AudioFX.playWin();
+        modalSubtitle.textContent = 'MISSION COMPLETE';
+        modalTitle.textContent = 'All 3 Targets Found!';
+        modalDesc.innerHTML = `Outstanding work at International Airport T2! You cleared the level with <strong>${formatTime(timeLeft)}</strong> remaining.`;
+        startBtn.textContent = 'Play Again';
+      } else {
+        AudioFX.playError();
+        modalSubtitle.textContent = 'TIME UP';
+        modalTitle.textContent = 'Flight Departed!';
+        modalDesc.innerHTML = `You found <strong>${score}/3</strong> targets. Explore the terminal views and try again!`;
+        startBtn.textContent = 'Retry Level 4';
+      }
+    }
+
+    startBtn.addEventListener('click', startGame);
+    hintBtn.addEventListener('click', () => {
+      hintsOn = !hintsOn;
+      hintBtn.classList.toggle('active', hintsOn);
+      targets.forEach((t) => {
+        t.beam.visible = hintsOn && !t.found;
+      });
+      showToast(hintsOn ? 'Target beacons enabled' : 'Target beacons hidden');
+    });
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Main Animation Loop
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+
+      // Update camera orientation
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+
+      // Movement
+      const speed = 13 * dt;
+      const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      if (keys['KeyW'] || keys['ArrowUp'] || touchMove.forward) camera.position.addScaledVector(forward, speed);
+      if (keys['KeyS'] || keys['ArrowDown'] || touchMove.backward) camera.position.addScaledVector(forward, -speed);
+      if (keys['KeyA'] || keys['ArrowLeft'] || touchMove.left) camera.position.addScaledVector(right, -speed);
+      if (keys['KeyD'] || keys['ArrowRight'] || touchMove.right) camera.position.addScaledVector(right, speed);
+
+      // Gentle boundary clamp
+      camera.position.x = Math.max(-72, Math.min(72, camera.position.x));
+      camera.position.z = Math.max(-92, Math.min(78, camera.position.z));
+
+      // Animate target hover & glow rotation
+      targets.forEach((tg, i) => {
+        if (tg.found) return;
+        tg.mesh.position.y = tg.baseY + Math.sin(t * 2.5 + i) * 0.14;
+        tg.mesh.rotation.y += dt * 0.9;
+      });
+
+      // Animate NPCs walking along waypoints
+      npcs.forEach((n) => {
+        n.progress += n.speed * n.dir * dt;
+        if (n.progress >= 1) { n.progress = 1; n.dir = -1; }
+        if (n.progress <= 0) { n.progress = 0; n.dir = 1; }
+        n.group.position.lerpVectors(n.start, n.end, n.progress);
+        const target = n.dir === 1 ? n.end : n.start;
+        n.group.lookAt(target.x, n.group.position.y, target.z);
+        const swing = Math.sin(t * 7) * 0.35;
+        n.legL.rotation.x = swing;
+        n.legR.rotation.x = -swing;
+      });
+
+      // Animate particle bursts
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt * 1.4;
+        p.vel.y -= 9.8 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    renderHearts();
+    window.onload = () => animate();
+  </script>
+</body>
+</html>
+```
