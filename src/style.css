@@ -662,3 +662,76 @@ body.intro-screen #hud {
   pointer-events: auto !important;
   touch-action: manipulation;
 }
+
+/* FIRST-PERSON MOVEMENT JOYSTICK */
+#moveJoystick {
+  position: fixed;
+  left: 24px;
+  bottom: 34px;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: rgba(15, 30, 48, 0.48);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 18px rgba(0, 180, 255, 0.25), inset 0 0 18px rgba(0, 180, 255, 0.15);
+  z-index: 1100;
+  pointer-events: auto;
+  touch-action: none;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+#moveJoystickKnob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(70, 190, 255, 0.8);
+  border: 2px solid #fff;
+  box-shadow: 0 0 14px rgba(40, 180, 255, 0.8);
+  transform: translate(0, 0);
+  pointer-events: none;
+}
+#moveJoystick {
+  display: flex;
+}
+@media (max-width: 600px) {
+  #moveJoystick {
+    left: 16px;
+    bottom: 24px;
+    width: 112px;
+    height: 112px;
+  }
+  #moveJoystickKnob {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* HIDE MISSION COUNTDOWN */
+#timer { display: none !important; visibility: hidden !important; }
+
+/* HOSPITAL FLOOR SELECTOR */
+#verticalMove {
+  display: none;
+  position: fixed;
+  left: 14px;
+  top: 42%;
+  bottom: auto;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 1200;
+  pointer-events: auto;
+}
+#verticalMove .hospital-floor-btn {
+  width: 54px;
+  height: 46px;
+  border: 2px solid #facc15;
+  border-radius: 12px;
+  background: rgba(8,25,45,.94);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+}
+#verticalMove .hospital-floor-btn:active {
+  background: #9b7b35;
+}

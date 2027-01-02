@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { createHospitalEnvironment, createSign } from './hospital.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import './style.css';
 
 const scene = new THREE.Scene();
@@ -1886,7 +1885,8 @@ hud.innerHTML=`
   <div id="hearts">❤️ ❤️ ❤️</div>
   <div id="targetHearts">💚 💚 💚</div>
   <div id="clues"></div>
-  <div id="targetInstruction">TAP TO SELECT TARGET</div>
+  <div id="targetInstruction">EXPLORE • FIND 3 TARGETS</div>
+  <div id="moveJoystick"><div id="moveJoystickKnob"></div></div>
   <button id="airportMuteBtn" type="button">🔊 SOUND ON</button>
   <button id="backToMainMenuBtn" type="button">⬅ BACK TO MAIN MENU</button>
   <button id="shootBtn">SHOOT</button>
@@ -1896,8 +1896,10 @@ hud.innerHTML=`
     <button id="plus">+</button>
   </div>
   <div id="verticalMove">
-    <button id="upMove">▲</button>
-    <button id="downMove">▼</button>
+    <button class="hospital-floor-btn" data-floor="0">G</button>
+    <button class="hospital-floor-btn" data-floor="1">1</button>
+    <button class="hospital-floor-btn" data-floor="2">2</button>
+    <button class="hospital-floor-btn" data-floor="3">ROOF</button>
   </div>
 `;
 document.body.appendChild(hud);
@@ -2074,7 +2076,7 @@ function startCityLevel1() {
   document.getElementById('timer').textContent = '05:00';
   updateGameHud();
 
-  camera.position.set(16, 11, 48);
+  camera.position.set(0, 1.65, 80);
   controls.target.set(0, 6.5, -10);
   controls.update();
 
@@ -2230,6 +2232,10 @@ function startHospitalLevel2() {
   const muteButton = document.getElementById('airportMuteBtn');
   if (muteButton) muteButton.style.display = 'block';
   currentLevel = 2;
+  playerHeight = 1.65;
+  camera.position.set(0, playerHeight, 15);
+  const floorControl = document.getElementById('verticalMove');
+  if (floorControl) floorControl.style.setProperty('display', 'flex', 'important');
   startLevelAmbience();
   gameOver = false;
   heartsLeft = 3;
@@ -2382,7 +2388,7 @@ function startHospitalLevel2() {
   document.getElementById('timer').textContent = '05:00';
   updateGameHud();
 
-  camera.position.set(23, 20, 31);
+  camera.position.set(0, 1.65, 15);
   controls.target.set(0, 6.5, 0);
   controls.update();
 }
@@ -2401,6 +2407,15 @@ function startMallLevel3() {
   const muteButton = document.getElementById('airportMuteBtn');
   if (muteButton) muteButton.style.display = 'block';
   currentLevel = 3;
+  playerHeight = 1.65;
+  const floorControl = document.getElementById('verticalMove');
+  if (floorControl) {
+    floorControl.style.setProperty('display', 'flex', 'important');
+    floorControl.querySelectorAll('.hospital-floor-btn').forEach((button, i) => {
+      button.style.display = i === 3 ? 'none' : 'block';
+      button.textContent = ['G', '1', '2'][i] || '';
+    });
+  }
   startLevelAmbience();
   if (mallDiagnosticPanel) mallDiagnosticPanel.style.display = 'none';
   gameOver = false;
@@ -2575,7 +2590,7 @@ function startMallLevel3() {
   document.getElementById('timer').textContent = '05:00';
   updateGameHud();
 
-  camera.position.set(23, 20, 31);
+  camera.position.set(0, 1.65, 39);
   controls.target.set(0, 6.5, 0);
   controls.update();
 }
@@ -2591,6 +2606,9 @@ function startAirportLevel4() {
   }
 
   currentLevel = 4;
+  playerHeight = 1.65;
+  const floorControl = document.getElementById('verticalMove');
+  if (floorControl) floorControl.style.setProperty('display', 'none', 'important');
   const muteButton = document.getElementById('airportMuteBtn');
   if (muteButton) muteButton.style.display = 'block';
   startAirportAmbience();
@@ -2730,7 +2748,7 @@ function startAirportLevel4() {
   document.getElementById('timer').textContent = '05:00';
   updateGameHud();
 
-  camera.position.set(48, 32, 48);
+  camera.position.set(0, 1.65, 28);
   controls.target.set(0, 3, -14);
   controls.update();
 }
@@ -2743,46 +2761,48 @@ scope.innerHTML=`
 `;
 document.body.appendChild(scope);
 
-// ORIGINAL SMOOTH ORBIT CAMERA
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 6.5, -10);
-controls.enableDamping = false;
-controls.dampingFactor = 0.06;
-controls.zoomSpeed = 3.0;
-controls.minDistance = 0.1;
-controls.maxDistance = Infinity;
-controls.minPolarAngle = 0.05;
-controls.maxPolarAngle = Math.PI / 2 - 0.02;
-controls.minTargetRadius = 1.5;
+// FIRST-PERSON CAMERA COMPATIBILITY CONTROLS
+const cameraTarget = new THREE.Vector3(0, 6.5, -10);
+const controls = {
+  target: {
+    set(x, y, z) {
+      cameraTarget.set(x, y, z);
+      camera.lookAt(cameraTarget);
+    },
+    get y() { return cameraTarget.y; },
+    set y(value) {
+      cameraTarget.y = value;
+      camera.lookAt(cameraTarget);
+    }
+  },
+  update() {
+    camera.lookAt(cameraTarget);
+  }
+};
 controls.update();
 
-// Keep camera above ground while zooming or rotating.
-const minimumCameraHeight = 1.5;
-controls.addEventListener('change', () => {
-  if (camera.position.y < minimumCameraHeight) {
-    camera.position.y = minimumCameraHeight;
-  }
+document.getElementById('plus').onclick = () => {};
+document.getElementById('minus').onclick = () => {};
+document.querySelectorAll('.hospital-floor-btn').forEach(button => {
+  button.addEventListener('click', () => {
+    if (![2, 3].includes(currentLevel) || !gameStarted || gameOver) return;
+    const floor = Number(button.dataset.floor);
+    const maxFloor = currentLevel === 2 ? 3 : 2;
+    if (!Number.isInteger(floor) || floor < 0 || floor > maxFloor) return;
+    if (currentLevel === 2) {
+      playerHeight = floor * 4.2 + 1.65;
+      camera.position.set(-12.5, playerHeight, -3.6);
+    } else {
+      playerHeight = [2.31, 9.11, 15.31][floor];
+      camera.position.set(18.5, playerHeight, 5);
+    }
+    playerPitch = 0;
+    playerYaw = 0;
+    document.querySelectorAll('.hospital-floor-btn').forEach(b => {
+      b.style.background = Number(b.dataset.floor) === floor ? '#9b7b35' : 'rgba(8,25,45,.94)';
+    });
+  });
 });
-
-document.getElementById('plus').onclick = () => {
-  controls.dollyIn(1.5);
-  controls.update();
-};
-
-document.getElementById('minus').onclick = () => {
-  controls.dollyOut(1.5);
-  controls.update();
-};
-
-document.getElementById('upMove').onclick = () => {
-  controls.target.y += 2;
-  controls.update();
-};
-
-document.getElementById('downMove').onclick = () => {
-  controls.target.y = Math.max(1, controls.target.y - 2);
-  controls.update();
-};
 
 // TAP TO LOCK TARGET, DRAG IS HANDLED BY ORBIT CONTROLS
 let tapStart = null;
@@ -2798,14 +2818,9 @@ renderer.domElement.addEventListener('pointerup', e => {
   tapStart = null;
 });
 
-setInterval(() => {
-  if (!gameStarted || gameOver) return;
-  if (seconds > 0) seconds--;
-  document.getElementById('timer').textContent =
-    String(Math.floor(seconds / 60)).padStart(2, '0') + ':' +
-    String(seconds % 60).padStart(2, '0');
-  if (seconds <= 0) finishGame('TIME UP!');
-}, 1000);
+// TIMER DISABLED: exploration has no time limit.
+const timerElement = document.getElementById('timer');
+if (timerElement) timerElement.style.display = 'none';
 
 // ONE FINGER: rotate around the whole city
 // TWO FINGERS: pinch to zoom
@@ -3364,9 +3379,6 @@ cityLoader.load(
 
     if (currentLevel === 1) {
       city.visible = true;
-      camera.position.set(16, 11, 48);
-      controls.target.set(0, 6.5, -10);
-      controls.update();
     } else {
       city.visible = false;
     }
@@ -3378,6 +3390,82 @@ console.log('Indian city environment loaded successfully');
   }
 );
 
+// FIRST-PERSON CAMERA LOOK: RIGHT-SIDE SWIPE
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (!gameStarted || gameOver || e.clientX < innerWidth * 0.38) return;
+  lookPointerId = e.pointerId;
+  lastLookX = e.clientX;
+  lastLookY = e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.pointerId !== lookPointerId) return;
+  const dx = e.clientX - lastLookX;
+  const dy = e.clientY - lastLookY;
+  lastLookX = e.clientX;
+  lastLookY = e.clientY;
+  playerYaw -= dx * 0.004;
+  playerPitch = THREE.MathUtils.clamp(playerPitch - dy * 0.004, -1.35, 1.35);
+});
+function releaseLook(e) {
+  if (e.pointerId === lookPointerId) lookPointerId = null;
+}
+renderer.domElement.addEventListener('pointerup', releaseLook);
+renderer.domElement.addEventListener('pointercancel', releaseLook);
+
+// FIRST-PERSON JOYSTICK INPUT
+const moveJoystick = document.getElementById('moveJoystick');
+const moveJoystickKnob = document.getElementById('moveJoystickKnob');
+let joystickPointerId = null;
+
+function updateJoystick(e) {
+  const rect = moveJoystick.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxRadius = rect.width * 0.34;
+  let dx = e.clientX - cx;
+  let dy = e.clientY - cy;
+  const distance = Math.hypot(dx, dy);
+  if (distance > maxRadius) {
+    dx = dx / distance * maxRadius;
+    dy = dy / distance * maxRadius;
+  }
+  joystickX = dx / maxRadius;
+  joystickY = dy / maxRadius;
+  moveJoystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+moveJoystick.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  joystickPointerId = e.pointerId;
+  moveJoystick.setPointerCapture(e.pointerId);
+  updateJoystick(e);
+});
+moveJoystick.addEventListener('pointermove', e => {
+  if (e.pointerId === joystickPointerId) updateJoystick(e);
+});
+function releaseJoystick(e) {
+  if (e.pointerId !== joystickPointerId) return;
+  joystickPointerId = null;
+  joystickX = 0;
+  joystickY = 0;
+  moveJoystickKnob.style.transform = 'translate(0px, 0px)';
+}
+moveJoystick.addEventListener('pointerup', releaseJoystick);
+moveJoystick.addEventListener('pointercancel', releaseJoystick);
+
+// FIRST-PERSON PLAYER STATE
+const playerVelocity = new THREE.Vector3();
+let playerYaw = 0;
+let playerPitch = 0;
+let joystickX = 0;
+let joystickY = 0;
+let lookPointerId = null;
+let lastLookX = 0;
+let lastLookY = 0;
+let playerHeight = 1.65;
+const playerMoveSpeed = 7.0;
+
 let previousFrameTime = 0;
 
 function animate(t){
@@ -3386,11 +3474,28 @@ function animate(t){
   hospitalData.update(t / 1000);
 
   const delta = previousFrameTime
-    ? Math.min((t - previousFrameTime) / 1000, 0.05)
+    ? Math.min((t - previousFrameTime) / 1000, 0.1)
     : 0;
   previousFrameTime = t;
 
-  controls.update();
+  // FIRST-PERSON CAMERA AND PLAYER MOVEMENT
+  camera.rotation.order = 'YXZ';
+  camera.rotation.set(playerPitch, playerYaw, 0);
+
+  if (gameStarted && !gameOver && delta > 0) {
+    const forward = new THREE.Vector3(
+      -Math.sin(playerYaw), 0, -Math.cos(playerYaw)
+    );
+    const right = new THREE.Vector3(
+      Math.cos(playerYaw), 0, -Math.sin(playerYaw)
+    );
+    playerVelocity.set(0, 0, 0);
+    playerVelocity.addScaledVector(forward, -joystickY);
+    playerVelocity.addScaledVector(right, joystickX);
+    if (playerVelocity.lengthSq() > 1) playerVelocity.normalize();
+    camera.position.addScaledVector(playerVelocity, playerMoveSpeed * delta);
+    camera.position.y = playerHeight;
+  }
 
   if (lockedTarget) {
     lockedTarget.updateWorldMatrix(true, true);
