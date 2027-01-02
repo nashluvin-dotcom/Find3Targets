@@ -2746,9 +2746,9 @@ document.body.appendChild(scope);
 // ORIGINAL SMOOTH ORBIT CAMERA
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 6.5, -10);
-controls.enableDamping = true;
+controls.enableDamping = false;
 controls.dampingFactor = 0.06;
-controls.zoomSpeed = 2.0;
+controls.zoomSpeed = 3.0;
 controls.minDistance = 0.1;
 controls.maxDistance = Infinity;
 controls.minPolarAngle = 0.05;
